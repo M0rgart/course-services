@@ -38,6 +38,7 @@ def _delete_order() -> tuple[type, ...]:
         models.Course,
         models.OutboxEvent,
         models.IdempotencyRecord,
+        models.WebhookEvent,
     )
 
 

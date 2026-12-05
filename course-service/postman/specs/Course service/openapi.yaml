@@ -18,6 +18,8 @@ tags:
     description: Отправка и просмотр решений
   - name: Reviews
     description: Проверка решений и обратная связь
+  - name: Webhooks
+    description: Приём подписанных событий внешних сервисов
 security:
   - bearerAuth: []
 
@@ -235,6 +237,64 @@ paths:
               schema: { $ref: "#/components/schemas/Assignments" }
         "401": { $ref: "#/components/responses/Unauthorized" }
 
+  /api/v1/assignments/{assignment_id}/materials:
+    parameters:
+      - $ref: "#/components/parameters/AssignmentId"
+    post:
+      security: [{ bearerAuth: [] }]
+      tags: [Assignments]
+      summary: Запустить асинхронную загрузку материала
+      description: Доступно преподавателю курса или администратору
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/MaterialUploadRequest" }
+      responses:
+        "202":
+          description: Загрузка принята
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/IntegrationJobResponse" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+        "502":
+          description: Ошибка внешнего сервиса
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "503":
+          description: Внешний сервис временно недоступен
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "504":
+          description: Внешний сервис не ответил вовремя
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /api/v1/assignments/{assignment_id}/materials/{job_id}:
+    parameters:
+      - $ref: "#/components/parameters/AssignmentId"
+      - $ref: "#/components/parameters/JobId"
+    get:
+      tags: [Assignments]
+      summary: Получить статус загрузки материала
+      responses:
+        "200":
+          description: Статус операции
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/IntegrationJobResponse" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
   /api/v1/assignments/{assignment_id}:
     parameters:
       - $ref: "#/components/parameters/AssignmentId"
@@ -353,6 +413,60 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+    post:
+      security: [{ bearerAuth: [] }]
+      tags: [Submissions]
+      summary: Запустить асинхронную загрузку артефакта
+      description: Доступно студенту — владельцу сдачи
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ArtifactUploadRequest" }
+      responses:
+        "202":
+          description: Загрузка принята
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/IntegrationJobResponse" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+        "502":
+          description: Ошибка внешнего сервиса
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "503":
+          description: Внешний сервис временно недоступен
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "504":
+          description: Внешний сервис не ответил вовремя
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /api/v1/submissions/{submission_id}/artifacts/{job_id}:
+    parameters:
+      - $ref: "#/components/parameters/SubmissionId"
+      - $ref: "#/components/parameters/JobId"
+    get:
+      tags: [Submissions]
+      summary: Получить статус загрузки артефакта
+      responses:
+        "200":
+          description: Статус операции
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/IntegrationJobResponse" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
 
   /api/v1/submissions/{submission_id}/review:
     parameters:
@@ -419,6 +533,82 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/v1/webhooks/materials:
+    post:
+      security: []
+      tags: [Webhooks]
+      summary: Получить вебхук Materials Storage
+      parameters:
+        - name: X-Webhook-Id
+          in: header
+          required: true
+          schema: { type: string, format: uuid }
+        - name: X-Webhook-Timestamp
+          in: header
+          required: true
+          schema: { type: integer }
+        - name: X-Webhook-Signature
+          in: header
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/WebhookEvent" }
+      responses:
+        "200":
+          description: Событие уже было обработано
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WebhookAccepted" }
+        "202":
+          description: Событие принято
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WebhookAccepted" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+
+  /api/v1/webhooks/artifacts:
+    post:
+      security: []
+      tags: [Webhooks]
+      summary: Получить вебхук Artefacts
+      parameters:
+        - name: X-Webhook-Id
+          in: header
+          required: true
+          schema: { type: string, format: uuid }
+        - name: X-Webhook-Timestamp
+          in: header
+          required: true
+          schema: { type: integer }
+        - name: X-Webhook-Signature
+          in: header
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/WebhookEvent" }
+      responses:
+        "200":
+          description: Событие уже было обработано
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WebhookAccepted" }
+        "202":
+          description: Событие принято
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WebhookAccepted" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
 
 components:
   schemas:
@@ -607,6 +797,55 @@ components:
               type: string
               enum: [PROCESSING, COMPLETED]
 
+    UploadRequest:
+      type: object
+      required: [source_url]
+      properties:
+        source_url: { type: string, format: uri }
+        content_type: { type: string, maxLength: 128 }
+        checksum: { type: string, minLength: 64, maxLength: 64 }
+      additionalProperties: false
+
+    MaterialUploadRequest:
+      allOf:
+        - $ref: "#/components/schemas/UploadRequest"
+
+    ArtifactUploadRequest:
+      allOf:
+        - $ref: "#/components/schemas/UploadRequest"
+
+    IntegrationJobResponse:
+      type: object
+      required: [job_id, service, status]
+      properties:
+        job_id: { type: string, format: uuid }
+        service: { type: string, enum: [MATERIALS, ARTIFACTS] }
+        status: { type: string, enum: [PENDING, PROCESSING, COMPLETED, FAILED] }
+        external_id: { type: string, nullable: true }
+        result_url: { type: string, format: uri, nullable: true }
+        error: { type: string, nullable: true }
+
+    WebhookEvent:
+      type: object
+      required: [event_type]
+      properties:
+        event_type: { type: string, minLength: 1, maxLength: 128, example: material.stored }
+        data:
+          type: object
+          additionalProperties: true
+          example:
+            job_id: 00000000-0000-0000-0000-000000000000
+            operation_id: external-operation-id
+            url: https://storage.example.test/material.pdf
+      additionalProperties: false
+
+    WebhookAccepted:
+      type: object
+      required: [event_id, status]
+      properties:
+        event_id: { type: string, format: uuid }
+        status: { type: string, enum: [processed, accepted, duplicate] }
+
     Pagination:
       type: object
       required: [offset, limit, total]
@@ -665,6 +904,11 @@ components:
       schema: { type: string, format: uuid }
     SubmissionId:
       name: submission_id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    JobId:
+      name: job_id
       in: path
       required: true
       schema: { type: string, format: uuid }
