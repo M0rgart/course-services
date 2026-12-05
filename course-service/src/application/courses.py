@@ -9,6 +9,14 @@ from src.application.common import (
     _remember_idempotency,
     _require_course_access,
 )
+from src.application.dto import (
+    Course,
+    CourseReplace,
+    Courses,
+    CourseStatus,
+    CourseStudents,
+    CourseUpdate,
+)
 from src.application.ports import Repository
 from src.core import models
 from src.core.exceptions import (
@@ -16,14 +24,6 @@ from src.core.exceptions import (
     CourseNotFoundError,
     ForbiddenError,
     ValidationError,
-)
-from src.web.schemas import (
-    Course,
-    CourseReplace,
-    Courses,
-    CourseStatus,
-    CourseStudents,
-    CourseUpdate,
 )
 
 

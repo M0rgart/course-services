@@ -13,6 +13,13 @@ from src.application.common import (
     _remember_idempotency,
     _require_submission_access,
 )
+from src.application.dto import (
+    Artifact,
+    Artifacts,
+    Submission,
+    SubmissionCreate,
+    Submissions,
+)
 from src.application.ports import OutboxRepository, Repository
 from src.core import models
 from src.core.exceptions import (
@@ -20,13 +27,6 @@ from src.core.exceptions import (
     ForbiddenError,
     RateLimitError,
     ValidationError,
-)
-from src.web.schemas import (
-    Artifact,
-    Artifacts,
-    Submission,
-    SubmissionCreate,
-    Submissions,
 )
 
 

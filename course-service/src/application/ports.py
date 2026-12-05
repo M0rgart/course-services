@@ -1,12 +1,14 @@
-from collections.abc import Awaitable
+from collections.abc import Awaitable, Mapping
 from dataclasses import dataclass
+from datetime import datetime
+from enum import StrEnum
 from typing import Any, Protocol, Self, TypeVar
 from uuid import UUID
 
 from sqlalchemy.engine import Result
 from sqlalchemy.sql import Executable
 
-from src.core.models import Course, OutboxEvent
+from src.core.models import Course, IntegrationJob, IntegrationService, OutboxEvent
 
 EntityT = TypeVar("EntityT")
 
@@ -28,6 +30,92 @@ class OutboxMessage:
     id: UUID
     event_type: str
     payload: dict[str, Any]
+
+
+@dataclass(frozen=True)
+class EvaluationResult:
+    auto_score: float
+    feedback: str | None = None
+
+
+class SubmissionEvaluator(Protocol):
+    async def evaluate_submission(
+        self, submission_id: UUID, assignment_id: UUID, mark: float
+    ) -> EvaluationResult: ...
+
+
+@dataclass(frozen=True)
+class VerifiedWebhook:
+    event_id: UUID
+    timestamp: int
+
+
+class WebhookVerifier(Protocol):
+    def verify(self, raw_body: bytes, headers: Mapping[str, str]) -> VerifiedWebhook: ...
+
+
+class WebhookEventRepository(Protocol):
+    async def claim(self, event_id: UUID, event_type: str, payload_hash: str) -> str | None: ...
+
+
+class ExternalOperationStatus(StrEnum):
+    PROCESSING = "processing"
+    STORED = "stored"
+    FAILED = "failed"
+
+
+@dataclass(frozen=True)
+class ExternalOperation:
+    external_id: str
+    status: ExternalOperationStatus
+    url: str | None = None
+    error: str | None = None
+
+
+@dataclass(frozen=True)
+class MaterialUploadCommand:
+    job_id: UUID
+    assignment_id: UUID
+    source_url: str
+    content_type: str | None = None
+    checksum: str | None = None
+
+
+@dataclass(frozen=True)
+class ArtifactUploadCommand:
+    job_id: UUID
+    submission_id: UUID
+    student_id: UUID
+    source_url: str
+    content_type: str | None = None
+    checksum: str | None = None
+
+
+class MaterialsGateway(Protocol):
+    async def submit(self, command: MaterialUploadCommand) -> ExternalOperation: ...
+
+    async def get_status(self, external_id: str) -> ExternalOperation: ...
+
+
+class ArtifactsGateway(Protocol):
+    async def submit(self, command: ArtifactUploadCommand) -> ExternalOperation: ...
+
+    async def get_status(self, external_id: str) -> ExternalOperation: ...
+
+
+class IntegrationJobRepository(Protocol):
+    def add(self, job: IntegrationJob) -> None: ...
+
+    async def get(self, job_id: UUID) -> IntegrationJob | None: ...
+
+    async def list_stale(
+        self,
+        service: IntegrationService,
+        older_than: datetime,
+        limit: int,
+    ) -> list[IntegrationJob]: ...
+
+    async def flush(self) -> None: ...
 
 
 class CourseRepository(Protocol):
@@ -70,6 +158,8 @@ class UnitOfWork(Protocol):
     courses: CourseRepository
     idempotency: IdempotencyRepository
     outbox: OutboxRepository
+    webhooks: WebhookEventRepository
+    jobs: IntegrationJobRepository
 
     async def commit(self) -> None: ...
 

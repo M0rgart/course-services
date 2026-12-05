@@ -1,8 +1,8 @@
 from uuid import UUID
 
+from src.application.dto import Course, CourseCreate
 from src.application.ports import UnitOfWork
 from src.core import models
-from src.web.schemas import Course, CourseCreate
 
 
 class CreateCourseUseCase:

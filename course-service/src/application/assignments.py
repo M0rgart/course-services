@@ -8,6 +8,12 @@ from src.application.common import (
     _remember_idempotency,
     _require_assignment_access,
 )
+from src.application.dto import (
+    Assignment,
+    AssignmentCreate,
+    Assignments,
+    AssignmentUpdate,
+)
 from src.application.ports import Repository
 from src.core import models
 from src.core.exceptions import (
@@ -15,12 +21,6 @@ from src.core.exceptions import (
     CourseNotFoundError,
     ForbiddenError,
     ValidationError,
-)
-from src.web.schemas import (
-    Assignment,
-    AssignmentCreate,
-    Assignments,
-    AssignmentUpdate,
 )
 
 

@@ -6,18 +6,18 @@ from src.application.common import (
     _remember_idempotency,
     _require_submission_access,
 )
-from src.application.ports import Repository
+from src.application.dto import (
+    Review,
+    ReviewCreate,
+    ReviewUpdate,
+)
+from src.application.ports import Repository, SubmissionEvaluator
 from src.core import models
 from src.core.exceptions import (
     ConflictError,
     ForbiddenError,
+    InvalidExternalResponseError,
     ReviewNotFoundError,
-)
-from src.core.external import AsyncExternalService, ExternalServiceError
-from src.web.schemas import (
-    Review,
-    ReviewCreate,
-    ReviewUpdate,
 )
 
 
@@ -28,7 +28,7 @@ async def create_review(
     payload: ReviewCreate,
     actor_id: UUID,
     role: str,
-    external_service: AsyncExternalService,
+    evaluator: SubmissionEvaluator,
 ) -> Review:
     submission, course = await _get_submission(repository, submission_id)
     if role != "admin" and course.teacher_id != actor_id:
@@ -45,16 +45,15 @@ async def create_review(
     auto_score = payload.auto_score
     feedback = payload.feedback
     if payload.type.value == "AUTO":
-        external_result = await external_service.evaluate_submission(
+        evaluation = await evaluator.evaluate_submission(
             submission_id, submission.assignment_id, payload.mark
         )
-        score = external_result.get("auto_score")
-        if not isinstance(score, (int, float)) or isinstance(score, bool) or not 0 <= score <= 100:
-            raise ExternalServiceError("Внешний сервис вернул некорректную оценку")
-        auto_score = float(score)
+        if not 0 <= evaluation.auto_score <= 100:
+            raise InvalidExternalResponseError()
+        auto_score = evaluation.auto_score
         mark = auto_score
-        if isinstance(external_result.get("feedback"), str):
-            feedback = external_result["feedback"]
+        if evaluation.feedback is not None:
+            feedback = evaluation.feedback
     review = models.Review(
         submission_id=submission_id,
         reviewer_id=actor_id,

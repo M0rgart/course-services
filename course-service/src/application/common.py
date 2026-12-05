@@ -6,6 +6,10 @@ from uuid import UUID
 from sqlalchemy import select, update
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 
+from src.application.dto import (
+    Pagination,
+    ServiceInfo,
+)
 from src.application.ports import Repository
 from src.core import models
 from src.core.exceptions import (
@@ -13,10 +17,6 @@ from src.core.exceptions import (
     ForbiddenError,
     IdempotencyConflictError,
     SubmissionNotFoundError,
-)
-from src.web.schemas import (
-    Pagination,
-    ServiceInfo,
 )
 
 
