@@ -1,22 +1,37 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
+from fastapi.responses import JSONResponse
 
-from src.application import assignments, common, courses, reviews, submissions
+from src.application import (
+    artifacts,
+    assignments,
+    common,
+    courses,
+    materials,
+    reviews,
+    submissions,
+    webhooks,
+)
 from src.application.create_course import CreateCourseUseCase
 from src.core.security import AdminDep, CurrentUserDep, StudentDep, TeacherDep
 from src.web.dependencies import (
-    ExternalServiceDep,
+    ArtifactsGatewayDep,
+    ArtifactsWebhookVerifierDep,
     IdempotencyKey,
+    MaterialsGatewayDep,
+    MaterialsWebhookVerifierDep,
     Page,
     RepositoryDep,
+    SubmissionEvaluatorDep,
     UnitOfWorkDep,
     get_page,
 )
 from src.web.lifespans import lifespan_service_router
 from src.web.schemas import (
     Artifacts,
+    ArtifactUploadRequest,
     Assignment,
     AssignmentCreate,
     Assignments,
@@ -29,6 +44,8 @@ from src.web.schemas import (
     CourseStudents,
     CourseUpdate,
     Error,
+    IntegrationJobResponse,
+    MaterialUploadRequest,
     Review,
     ReviewCreate,
     ReviewUpdate,
@@ -36,6 +53,8 @@ from src.web.schemas import (
     Submission,
     SubmissionCreate,
     Submissions,
+    WebhookAccepted,
+    WebhookEvent,
 )
 
 PageDep = Annotated[Page, Depends(get_page)]
@@ -45,6 +64,30 @@ assignments_router = APIRouter(prefix="/api/v1/assignments", tags=["Assignments"
 courses_router = APIRouter(prefix="/api/v1/courses", tags=["Courses"])
 submissions_router = APIRouter(prefix="/api/v1/submissions", tags=["Submissions"])
 reviews_router = APIRouter(prefix="/api/v1/submissions", tags=["Reviews"])
+webhooks_router = APIRouter(prefix="/api/v1/webhooks", tags=["Webhooks"])
+
+WEBHOOK_OPENAPI_EXTRA = {
+    "parameters": [
+        {
+            "name": "X-Webhook-Id",
+            "in": "header",
+            "required": True,
+            "schema": {"type": "string", "format": "uuid"},
+        },
+        {
+            "name": "X-Webhook-Timestamp",
+            "in": "header",
+            "required": True,
+            "schema": {"type": "integer"},
+        },
+        {
+            "name": "X-Webhook-Signature",
+            "in": "header",
+            "required": True,
+            "schema": {"type": "string"},
+        },
+    ],
+}
 
 
 @service_router.get("", response_model=ServiceInfo, status_code=200)
@@ -115,6 +158,53 @@ async def delete_assignment(
     assignment_id: UUID, user: TeacherDep, repository: RepositoryDep
 ) -> None:
     await assignments.delete_assignment(repository, assignment_id, user.id, user.role)
+
+
+@assignments_router.post(
+    "/{assignment_id}/materials",
+    response_model=IntegrationJobResponse,
+    status_code=202,
+    responses={
+        "401": {"model": Error},
+        "403": {"model": Error},
+        "404": {"model": Error},
+        "422": {"model": Error},
+        "502": {"model": Error},
+        "503": {"model": Error},
+        "504": {"model": Error},
+    },
+)
+async def request_material_upload(
+    assignment_id: UUID,
+    idempotency_key: IdempotencyKey,
+    body: MaterialUploadRequest,
+    user: TeacherDep,
+    unit_of_work: UnitOfWorkDep,
+    gateway: MaterialsGatewayDep,
+) -> IntegrationJobResponse:
+    return await materials.request_material_upload(
+        unit_of_work,
+        gateway,
+        str(idempotency_key),
+        assignment_id,
+        body,
+        user.id,
+        user.role,
+    )
+
+
+@assignments_router.get(
+    "/{assignment_id}/materials/{job_id}",
+    response_model=IntegrationJobResponse,
+    responses={"401": {"model": Error}, "403": {"model": Error}, "404": {"model": Error}},
+)
+async def get_material_job(
+    assignment_id: UUID,
+    job_id: UUID,
+    user: CurrentUserDep,
+    unit_of_work: UnitOfWorkDep,
+) -> IntegrationJobResponse:
+    return await materials.get_material_job(unit_of_work, assignment_id, job_id, user.id, user.role)
 
 
 @courses_router.get("", response_model=Courses, responses={"401": {"model": Error}})
@@ -312,6 +402,52 @@ async def get_submission_artifacts(
     return await submissions.get_submission_artifacts(repository, submission_id, user.id, user.role)
 
 
+@submissions_router.post(
+    "/{submission_id}/artifacts",
+    response_model=IntegrationJobResponse,
+    status_code=202,
+    responses={
+        "401": {"model": Error},
+        "403": {"model": Error},
+        "404": {"model": Error},
+        "422": {"model": Error},
+        "502": {"model": Error},
+        "503": {"model": Error},
+        "504": {"model": Error},
+    },
+)
+async def request_artifact_upload(
+    submission_id: UUID,
+    idempotency_key: IdempotencyKey,
+    body: ArtifactUploadRequest,
+    user: StudentDep,
+    unit_of_work: UnitOfWorkDep,
+    gateway: ArtifactsGatewayDep,
+) -> IntegrationJobResponse:
+    return await artifacts.request_artifact_upload(
+        unit_of_work,
+        gateway,
+        str(idempotency_key),
+        submission_id,
+        body,
+        user.id,
+    )
+
+
+@submissions_router.get(
+    "/{submission_id}/artifacts/{job_id}",
+    response_model=IntegrationJobResponse,
+    responses={"401": {"model": Error}, "403": {"model": Error}, "404": {"model": Error}},
+)
+async def get_artifact_job(
+    submission_id: UUID,
+    job_id: UUID,
+    user: CurrentUserDep,
+    unit_of_work: UnitOfWorkDep,
+) -> IntegrationJobResponse:
+    return await artifacts.get_artifact_job(unit_of_work, submission_id, job_id, user.id, user.role)
+
+
 @reviews_router.post(
     "/{submission_id}/review",
     response_model=Review,
@@ -331,7 +467,7 @@ async def create_review(
     body: ReviewCreate,
     user: TeacherDep,
     repository: RepositoryDep,
-    external_service: ExternalServiceDep,
+    evaluator: SubmissionEvaluatorDep,
 ) -> Review:
     return await reviews.create_review(
         repository,
@@ -340,7 +476,7 @@ async def create_review(
         body,
         user.id,
         user.role,
-        external_service,
+        evaluator,
     )
 
 
@@ -369,10 +505,67 @@ async def update_review(
     return await reviews.update_review(repository, submission_id, body, user.id, user.role)
 
 
+def _webhook_response(result: webhooks.WebhookResult) -> JSONResponse:
+    status_code = 200 if result.status is webhooks.WebhookStatus.DUPLICATE else 202
+    response = WebhookAccepted(event_id=result.event_id, status=result.status.value)
+    return JSONResponse(status_code=status_code, content=response.model_dump(mode="json"))
+
+
+@webhooks_router.post(
+    "/materials",
+    response_model=WebhookAccepted,
+    status_code=202,
+    responses={
+        "200": {"model": WebhookAccepted, "description": "Событие уже обработано"},
+        "401": {"model": Error},
+        "409": {"model": Error},
+        "422": {"model": Error},
+    },
+    openapi_extra=WEBHOOK_OPENAPI_EXTRA,
+)
+async def receive_materials_webhook(
+    request: Request,
+    _body: WebhookEvent,
+    unit_of_work: UnitOfWorkDep,
+    verifier: MaterialsWebhookVerifierDep,
+) -> JSONResponse:
+    raw_body = await request.body()
+    result = await materials.receive_material_webhook(
+        unit_of_work, verifier, raw_body, request.headers
+    )
+    return _webhook_response(result)
+
+
+@webhooks_router.post(
+    "/artifacts",
+    response_model=WebhookAccepted,
+    status_code=202,
+    responses={
+        "200": {"model": WebhookAccepted, "description": "Событие уже обработано"},
+        "401": {"model": Error},
+        "409": {"model": Error},
+        "422": {"model": Error},
+    },
+    openapi_extra=WEBHOOK_OPENAPI_EXTRA,
+)
+async def receive_artifacts_webhook(
+    request: Request,
+    _body: WebhookEvent,
+    unit_of_work: UnitOfWorkDep,
+    verifier: ArtifactsWebhookVerifierDep,
+) -> JSONResponse:
+    raw_body = await request.body()
+    result = await artifacts.receive_artifact_webhook(
+        unit_of_work, verifier, raw_body, request.headers
+    )
+    return _webhook_response(result)
+
+
 all_routers = (
     service_router,
     assignments_router,
     courses_router,
     submissions_router,
     reviews_router,
+    webhooks_router,
 )

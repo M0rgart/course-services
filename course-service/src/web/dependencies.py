@@ -4,9 +4,16 @@ from uuid import UUID
 
 from fastapi import Depends, Header, Query, Request
 
-from src.application.ports import Repository, UnitOfWork
+from src.application.ports import (
+    ArtifactsGateway,
+    MaterialsGateway,
+    Repository,
+    SubmissionEvaluator,
+    UnitOfWork,
+    WebhookVerifier,
+)
+from src.core.config import Settings, get_settings
 from src.core.db import get_repository, get_uow
-from src.core.external import AsyncExternalService
 from src.web.schemas import Pagination
 
 
@@ -32,10 +39,31 @@ def get_page(
 IdempotencyKey = Annotated[UUID, Header(alias="Idempotency-Key")]
 
 
-def get_external_service(request: Request) -> AsyncExternalService:
-    return cast(AsyncExternalService, request.app.state.external_service)
+def get_submission_evaluator(request: Request) -> SubmissionEvaluator:
+    return cast(SubmissionEvaluator, request.app.state.submission_evaluator)
 
 
-ExternalServiceDep = Annotated[AsyncExternalService, Depends(get_external_service)]
+def get_materials_gateway(request: Request) -> MaterialsGateway:
+    return cast(MaterialsGateway, request.app.state.materials_gateway)
+
+
+def get_artifacts_gateway(request: Request) -> ArtifactsGateway:
+    return cast(ArtifactsGateway, request.app.state.artifacts_gateway)
+
+
+def get_materials_webhook_verifier(request: Request) -> WebhookVerifier:
+    return cast(WebhookVerifier, request.app.state.materials_webhook_verifier)
+
+
+def get_artifacts_webhook_verifier(request: Request) -> WebhookVerifier:
+    return cast(WebhookVerifier, request.app.state.artifacts_webhook_verifier)
+
+
+SubmissionEvaluatorDep = Annotated[SubmissionEvaluator, Depends(get_submission_evaluator)]
+MaterialsGatewayDep = Annotated[MaterialsGateway, Depends(get_materials_gateway)]
+ArtifactsGatewayDep = Annotated[ArtifactsGateway, Depends(get_artifacts_gateway)]
+MaterialsWebhookVerifierDep = Annotated[WebhookVerifier, Depends(get_materials_webhook_verifier)]
+ArtifactsWebhookVerifierDep = Annotated[WebhookVerifier, Depends(get_artifacts_webhook_verifier)]
+SettingsDep = Annotated[Settings, Depends(get_settings)]
 UnitOfWorkDep = Annotated[UnitOfWork, Depends(get_uow)]
 RepositoryDep = Annotated[Repository, Depends(get_repository)]

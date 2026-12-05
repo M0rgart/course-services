@@ -14,12 +14,15 @@ from sqlalchemy.sql import Executable
 from src.application.ports import (
     CourseRepository,
     IdempotencyRepository,
+    IntegrationJobRepository,
     OutboxMessage,
     OutboxRepository,
     Repository,
+    WebhookEventRepository,
 )
 from src.core import models
 from src.core.exceptions import IdempotencyConflictError
+from src.core.models import IntegrationService
 
 EntityT = TypeVar("EntityT")
 
@@ -120,6 +123,60 @@ class SqlAlchemyIdempotencyRepository(IdempotencyRepository):
             )
             .values(response_json=json.dumps(response, default=str))
         )
+
+
+class SqlAlchemyIntegrationJobRepository(IntegrationJobRepository):
+    def __init__(self, session: AsyncSession) -> None:
+        self._session = session
+
+    def add(self, job: models.IntegrationJob) -> None:
+        self._session.add(job)
+
+    async def get(self, job_id: UUID) -> models.IntegrationJob | None:
+        return await self._session.get(models.IntegrationJob, job_id)
+
+    async def list_stale(
+        self,
+        service: IntegrationService,
+        older_than: datetime,
+        limit: int,
+    ) -> list[models.IntegrationJob]:
+        statement = (
+            select(models.IntegrationJob)
+            .where(
+                models.IntegrationJob.service == service,
+                models.IntegrationJob.status == models.IntegrationJobStatus.PROCESSING,
+                models.IntegrationJob.updated_at < older_than,
+            )
+            .order_by(models.IntegrationJob.updated_at)
+            .limit(limit)
+        )
+        return list((await self._session.execute(statement)).scalars().all())
+
+    async def flush(self) -> None:
+        await self._session.flush()
+
+
+class SqlAlchemyWebhookEventRepository(WebhookEventRepository):
+    def __init__(self, session: AsyncSession) -> None:
+        self._session = session
+
+    async def claim(self, event_id: UUID, event_type: str, payload_hash: str) -> str | None:
+        insert = (
+            sqlite_insert(models.WebhookEvent)
+            .values(
+                event_id=event_id,
+                event_type=event_type,
+                payload_hash=payload_hash,
+            )
+            .on_conflict_do_nothing(index_elements=[models.WebhookEvent.event_id])
+            .returning(models.WebhookEvent.event_id)
+        )
+        claimed = (await self._session.execute(insert)).scalar_one_or_none()
+        if claimed is not None:
+            return None
+        existing = await self._session.get(models.WebhookEvent, event_id)
+        return existing.payload_hash if existing is not None else ""
 
 
 class SqlAlchemyOutboxRepository(OutboxRepository):

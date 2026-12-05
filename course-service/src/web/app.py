@@ -10,11 +10,23 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from src.application.ports import ArtifactsGateway, MaterialsGateway
 from src.core.config import Settings, get_settings
 from src.core.db import Database
 from src.core.exceptions import DomainError
-from src.core.external import AsyncExternalService
+from src.infrastructure.http.artifacts import (
+    HttpArtifactsGateway,
+    SimulatedArtifactsGateway,
+)
+from src.infrastructure.http.client import ResilientHttpClient
+from src.infrastructure.http.external_service import SimulatedSubmissionEvaluator
+from src.infrastructure.http.materials import (
+    HttpMaterialsGateway,
+    SimulatedMaterialsGateway,
+)
+from src.infrastructure.http.webhooks import HmacWebhookVerifier
 from src.infrastructure.outbox import LoggingEventPublisher, OutboxDispatcher
+from src.infrastructure.reconciler import IntegrationReconciler
 from src.infrastructure.unit_of_work import SqlAlchemyUnitOfWorkFactory
 from src.web.middlewares import install_middlewares
 from src.web.schemas import Error, ErrorDetail
@@ -43,20 +55,70 @@ def _make_lifespan(user_lifespan: Lifespan) -> Lifespan:
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         settings: Settings = app.state.settings
         app.state.db = Database(settings)
-        app.state.external_service = AsyncExternalService(settings.external)
         app.state.uow_factory = SqlAlchemyUnitOfWorkFactory(app.state.db.session_factory)
+
+        materials_client: ResilientHttpClient | None = None
+        artifacts_client: ResilientHttpClient | None = None
         try:
+            materials_gateway: MaterialsGateway
+            if settings.materials.url:
+                materials_client = ResilientHttpClient(
+                    settings.materials,
+                    base_url=settings.materials.url,
+                )
+                materials_gateway = HttpMaterialsGateway(materials_client)
+            else:
+                materials_gateway = SimulatedMaterialsGateway()
+            artifacts_gateway: ArtifactsGateway
+            if settings.artifacts.url:
+                artifacts_client = ResilientHttpClient(
+                    settings.artifacts,
+                    base_url=settings.artifacts.url,
+                )
+                artifacts_gateway = HttpArtifactsGateway(artifacts_client)
+            else:
+                artifacts_gateway = SimulatedArtifactsGateway()
+            app.state.materials_gateway = materials_gateway
+            app.state.artifacts_gateway = artifacts_gateway
+            app.state.submission_evaluator = SimulatedSubmissionEvaluator(
+                settings.review.simulation_delay_seconds
+            )
+            app.state.materials_webhook_verifier = HmacWebhookVerifier(
+                settings.materials.webhook_secret,
+                settings.materials.webhook_tolerance_seconds,
+            )
+            app.state.artifacts_webhook_verifier = HmacWebhookVerifier(
+                settings.artifacts.webhook_secret,
+                settings.artifacts.webhook_tolerance_seconds,
+            )
+
             async with user_lifespan(app):
                 stop_event = asyncio.Event()
                 dispatcher = OutboxDispatcher(app.state.uow_factory, LoggingEventPublisher())
                 outbox_task = asyncio.create_task(dispatcher.run(stop_event))
+                reconciler = IntegrationReconciler(
+                    app.state.uow_factory,
+                    materials_gateway,
+                    artifacts_gateway,
+                    materials_after_seconds=settings.materials.reconcile_after_seconds,
+                    artifacts_after_seconds=settings.artifacts.reconcile_after_seconds,
+                    interval_seconds=min(
+                        settings.materials.reconcile_interval_seconds,
+                        settings.artifacts.reconcile_interval_seconds,
+                    ),
+                )
+                reconcile_task = asyncio.create_task(reconciler.run(stop_event))
                 try:
                     yield
                 finally:
                     stop_event.set()
-                    await outbox_task
+                    await asyncio.gather(outbox_task, reconcile_task)
         finally:
             await app.state.db.dispose()
+            if materials_client is not None:
+                await materials_client.aclose()
+            if artifacts_client is not None:
+                await artifacts_client.aclose()
 
     return lifespan
 

@@ -9,8 +9,10 @@ from src.core.exceptions import ConflictError
 from src.infrastructure.sqlalchemy_repositories import (
     SqlAlchemyCourseRepository,
     SqlAlchemyIdempotencyRepository,
+    SqlAlchemyIntegrationJobRepository,
     SqlAlchemyOutboxRepository,
     SqlAlchemyRepository,
+    SqlAlchemyWebhookEventRepository,
 )
 
 
@@ -21,6 +23,8 @@ class SqlAlchemyUnitOfWork(UnitOfWork):
         self.courses = SqlAlchemyCourseRepository(self.session)
         self.idempotency = SqlAlchemyIdempotencyRepository(self.session)
         self.outbox = SqlAlchemyOutboxRepository(self.session)
+        self.webhooks = SqlAlchemyWebhookEventRepository(self.session)
+        self.jobs = SqlAlchemyIntegrationJobRepository(self.session)
         self._closed = False
 
     async def __aenter__(self) -> Self:
