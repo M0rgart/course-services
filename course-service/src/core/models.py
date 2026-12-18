@@ -46,6 +46,18 @@ class ReviewStatus(StrEnum):
     COMPLETED = "COMPLETED"
 
 
+class IntegrationService(StrEnum):
+    MATERIALS = "MATERIALS"
+    ARTIFACTS = "ARTIFACTS"
+
+
+class IntegrationJobStatus(StrEnum):
+    PENDING = "PENDING"
+    PROCESSING = "PROCESSING"
+    COMPLETED = "COMPLETED"
+    FAILED = "FAILED"
+
+
 class IdempotencyRecord(Base):
     __tablename__ = "idempotency_keys"
 
@@ -70,6 +82,39 @@ class SubmissionAttemptCounter(Base):
         back_populates="attempt_counters",
         lazy="joined",
     )
+
+
+class IntegrationJob(Base):
+    __tablename__ = "integration_jobs"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    service: Mapped[IntegrationService] = mapped_column(
+        Enum(IntegrationService, native_enum=False), nullable=False, index=True
+    )
+    status: Mapped[IntegrationJobStatus] = mapped_column(
+        Enum(IntegrationJobStatus, native_enum=False),
+        default=IntegrationJobStatus.PENDING,
+        nullable=False,
+        index=True,
+    )
+    entity_id: Mapped[uuid.UUID] = mapped_column(nullable=False, index=True)
+    external_id: Mapped[str | None] = mapped_column(String(128))
+    payload_json: Mapped[str] = mapped_column(String, nullable=False)
+    result_url: Mapped[str | None] = mapped_column(String(2048))
+    error: Mapped[str | None] = mapped_column(String(2048))
+    attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=_utcnow)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=_utcnow, onupdate=_utcnow)
+    last_checked_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+
+
+class WebhookEvent(Base):
+    __tablename__ = "webhook_events"
+
+    event_id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    event_type: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
+    payload_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    received_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=_utcnow)
 
 
 class OutboxEvent(Base):

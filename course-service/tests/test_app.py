@@ -56,7 +56,11 @@ def test_static_openapi_covers_application_routes(app_client: TestClient) -> Non
         for method in operations:
             if method in {"get", "post", "put", "patch", "delete"}:
                 assert method in runtime_paths[path]
-                if method == "post" and path.startswith("/api/v1/"):
+                if (
+                    method == "post"
+                    and path.startswith("/api/v1/")
+                    and not path.startswith("/api/v1/webhooks/")
+                ):
                     parameters = operations[method].get("parameters", [])
                     assert any(
                         parameter.get("$ref") == "#/components/parameters/IdempotencyKey"
@@ -69,7 +73,7 @@ def test_static_openapi_covers_application_routes(app_client: TestClient) -> Non
     for path, operations in runtime_paths.items():
         for method, operation in operations.items():
             if method in {"get", "post", "put", "patch", "delete"}:
-                if path == "/service":
+                if path == "/service" or path.startswith("/api/v1/webhooks/"):
                     assert operation.get("security", []) == []
                 else:
                     assert operation["security"] == [{"bearerAuth": []}]

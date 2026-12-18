@@ -1,7 +1,9 @@
 from collections.abc import Iterator
+from datetime import UTC, datetime
 from pathlib import Path
-from uuid import uuid4
+from uuid import UUID, uuid4
 
+import jwt
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -31,3 +33,21 @@ def app(settings: Settings) -> FastAPI:
 def app_client(app: FastAPI) -> Iterator[TestClient]:
     with TestClient(app) as client:
         yield client
+
+
+@pytest.fixture
+def token_factory(settings: Settings):
+    def make_token(role: str, user_id: UUID, expires_in: int = 3600) -> str:
+        return jwt.encode(
+            {
+                "sub": str(user_id),
+                "role": role,
+                "iss": settings.jwt.issuer,
+                "aud": settings.jwt.audience,
+                "exp": int(datetime.now(UTC).timestamp()) + expires_in,
+            },
+            settings.jwt.secret,
+            algorithm=settings.jwt.algorithm,
+        )
+
+    return make_token

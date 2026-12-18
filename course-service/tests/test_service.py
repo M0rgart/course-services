@@ -13,14 +13,16 @@ from src.application.ports import (
     CourseRepository,
     EventPublisher,
     IdempotencyRepository,
+    IntegrationJobRepository,
     OutboxMessage,
     OutboxRepository,
     Repository,
     UnitOfWork,
+    WebhookEventRepository,
 )
 from src.core.db import Base
 from src.core.exceptions import IdempotencyConflictError
-from src.core.models import Course, OutboxEvent
+from src.core.models import Course, IntegrationJob, OutboxEvent
 from src.infrastructure.outbox import OutboxDispatcher, OutboxPublishError
 from src.infrastructure.unit_of_work import SqlAlchemyUnitOfWorkFactory
 from src.web.schemas import CourseCreate
@@ -105,12 +107,47 @@ class FakeOutboxRepository(OutboxRepository):
         return None
 
 
+class FakeWebhookEventRepository(WebhookEventRepository):
+    def __init__(self) -> None:
+        self.events: dict[UUID, str] = {}
+
+    async def claim(self, event_id: UUID, event_type: str, payload_hash: str) -> str | None:
+        stored = self.events.get(event_id)
+        if stored is not None:
+            return stored
+        self.events[event_id] = payload_hash
+        return None
+
+
+class FakeIntegrationJobRepository(IntegrationJobRepository):
+    def __init__(self) -> None:
+        self.jobs: dict[UUID, IntegrationJob] = {}
+
+    def add(self, job: IntegrationJob) -> None:
+        self.jobs[job.id] = job
+
+    async def get(self, job_id: UUID) -> IntegrationJob | None:
+        return self.jobs.get(job_id)
+
+    async def list_stale(self, service, older_than, limit: int) -> list[IntegrationJob]:
+        return [
+            job
+            for job in self.jobs.values()
+            if job.service == service and job.updated_at < older_than
+        ][:limit]
+
+    async def flush(self) -> None:
+        return None
+
+
 class FakeUnitOfWork(UnitOfWork):
     def __init__(self) -> None:
         self.repository = FakeRepository()
         self.courses = FakeCourseRepository()
         self.idempotency = FakeIdempotencyRepository()
         self.outbox = FakeOutboxRepository()
+        self.webhooks = FakeWebhookEventRepository()
+        self.jobs = FakeIntegrationJobRepository()
 
     async def commit(self) -> None:
         return None

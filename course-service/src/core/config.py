@@ -32,11 +32,62 @@ class SecuritySettings(BaseModel):
     body_limit_bytes: int = 1_048_576
 
 
-class ExternalServiceSettings(BaseModel):
-    url: str | None = None
+class RetrySettings(BaseModel):
+    max_attempts: int = Field(default=3, ge=1, le=10)
+    base_delay_seconds: float = Field(default=0.1, ge=0)
+    max_delay_seconds: float = Field(default=2.0, ge=0)
+    jitter_seconds: float = Field(default=0.1, ge=0)
+
+
+class CircuitBreakerSettings(BaseModel):
+    failure_threshold: int = Field(default=5, ge=1)
+    recovery_timeout_seconds: float = Field(default=10.0, gt=0)
+    half_open_max_calls: int = Field(default=1, ge=1)
+
+
+class HttpClientSettings(BaseModel):
     timeout_seconds: float = Field(default=2.0, gt=0)
     max_concurrency: int = Field(default=5, ge=1)
+    retry: RetrySettings = Field(default_factory=RetrySettings)
+    circuit_breaker: CircuitBreakerSettings = Field(default_factory=CircuitBreakerSettings)
+
+
+class ReviewSettings(BaseModel):
     simulation_delay_seconds: float = Field(default=0.1, ge=0)
+
+
+class IntegrationServiceSettings(HttpClientSettings):
+    timeout_seconds: float = Field(default=10, gt=0)
+    max_concurrency: int = Field(default=4, ge=1)
+    retry: RetrySettings = Field(
+        default_factory=lambda: RetrySettings(
+            max_attempts=4,
+            base_delay_seconds=0.5,
+            max_delay_seconds=8,
+            jitter_seconds=0.5,
+        )
+    )
+    circuit_breaker: CircuitBreakerSettings = Field(
+        default_factory=lambda: CircuitBreakerSettings(
+            failure_threshold=5,
+            recovery_timeout_seconds=30,
+            half_open_max_calls=1,
+        )
+    )
+    reconcile_after_seconds: float = Field(default=60, ge=0)
+    reconcile_interval_seconds: float = Field(default=30, gt=0)
+
+
+class MaterialsSettings(IntegrationServiceSettings):
+    url: str | None = None
+    webhook_secret: str = Field(default="dev-materials-webhook-secret", min_length=16)
+    webhook_tolerance_seconds: int = Field(default=300, ge=1)
+
+
+class ArtifactsSettings(IntegrationServiceSettings):
+    url: str | None = None
+    webhook_secret: str = Field(default="dev-artifacts-webhook-secret", min_length=16)
+    webhook_tolerance_seconds: int = Field(default=300, ge=1)
 
 
 @final
@@ -45,7 +96,9 @@ class Settings(BaseSettings):
     db: DatabaseSettings = Field(default_factory=DatabaseSettings)
     jwt: JWTSettings
     security: SecuritySettings = Field(default_factory=SecuritySettings)
-    external: ExternalServiceSettings = Field(default_factory=ExternalServiceSettings)
+    review: ReviewSettings = Field(default_factory=ReviewSettings)
+    materials: MaterialsSettings = Field(default_factory=MaterialsSettings)
+    artifacts: ArtifactsSettings = Field(default_factory=ArtifactsSettings)
 
     model_config = SettingsConfigDict(
         extra="allow",

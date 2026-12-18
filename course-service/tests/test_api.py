@@ -440,7 +440,7 @@ def test_submission_attempt_limit_is_atomic(app_client: TestClient, token_factor
             json=submission_body,
             headers={**student, "Idempotency-Key": str(idempotency_key)},
         )
-        return response.status_code
+        return int(response.status_code)
 
     with ThreadPoolExecutor(max_workers=2) as executor:
         statuses = list(executor.map(submit_with_key, (uuid4(), uuid4())))

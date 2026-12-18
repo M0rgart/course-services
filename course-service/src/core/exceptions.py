@@ -42,6 +42,11 @@ class ReviewNotFoundError(NotFoundError):
     message = "Проверка не существует"
 
 
+class IntegrationJobNotFoundError(NotFoundError):
+    code = "INTEGRATION_JOB_NOT_FOUND"
+    message = "Операция интеграции не найдена"
+
+
 class ForbiddenError(DomainError):
     code = "FORBIDDEN"
     status = 403
@@ -69,3 +74,43 @@ class RateLimitError(DomainError):
     code = "RATE_LIMITED"
     status = 429
     message = "Слишком много запросов"
+
+
+class ExternalServiceError(DomainError):
+    code = "EXTERNAL_SERVICE_ERROR"
+    status = 502
+    message = "Ошибка внешнего сервиса"
+
+
+class ExternalServiceTimeoutError(ExternalServiceError):
+    code = "EXTERNAL_SERVICE_TIMEOUT"
+    status = 504
+    message = "Внешний сервис не ответил вовремя"
+
+
+class ExternalServiceUnavailableError(ExternalServiceError):
+    code = "EXTERNAL_SERVICE_UNAVAILABLE"
+    status = 503
+    message = "Внешний сервис временно недоступен"
+
+
+class InvalidExternalResponseError(ExternalServiceError):
+    code = "EXTERNAL_SERVICE_INVALID_RESPONSE"
+    status = 502
+    message = "Внешний сервис вернул некорректный ответ"
+
+
+class WebhookVerificationError(DomainError):
+    code = "WEBHOOK_VERIFICATION_FAILED"
+    status = 401
+    message = "Не удалось проверить подпись вебхука"
+
+
+class WebhookPayloadError(ValidationError):
+    code = "WEBHOOK_INVALID_PAYLOAD"
+    message = "Некорректный payload вебхука"
+
+
+class WebhookEventConflictError(ConflictError):
+    code = "WEBHOOK_EVENT_CONFLICT"
+    message = "Событие с таким ID уже обработано с другим payload"
