@@ -1,0 +1,41 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test-lint-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: course-service/uv.lock
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.14"
+      - name: Install dependencies
+        working-directory: course-service
+        run: uv sync --all-groups --locked
+      - name: Tests and coverage
+        working-directory: course-service
+        run: uv run pytest
+      - name: Ruff
+        working-directory: course-service
+        run: uv run ruff check ./src ./tests ./migrations
+      - name: Black
+        working-directory: course-service
+        run: uv run black --check ./src ./tests ./migrations ./generated
+      - name: isort
+        working-directory: course-service
+        run: uv run isort ./src ./tests ./migrations ./generated --check
+      - name: mypy
+        working-directory: course-service
+        run: uv run mypy ./src ./tests --config-file pyproject.toml
+      - name: pylint
+        working-directory: course-service
+        run: uv run pylint ./src --rcfile pyproject.toml
+      - name: Build image
+        run: docker build --tag course-service/ympal:20261219 ./course-service
