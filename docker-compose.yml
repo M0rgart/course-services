@@ -1,4 +1,26 @@
+x-database-environment: &database-environment
+  #DB__URL: postgresql+asyncpg://course:course@postgres:5432/course
+  DB__URL: "${DB__URL:-sqlite+aiosqlite:////data/course.db}"
+
 services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: course-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: course
+      POSTGRES_USER: course
+      POSTGRES_PASSWORD: course
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U course -d course"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks:
+      - backend
+
   redis:
     image: redis:7-alpine
     container_name: course-redis
@@ -23,10 +45,13 @@ services:
     env_file:
       - .env
     environment:
-      DB__URL: sqlite+aiosqlite:////data/course.db
+      <<: *database-environment
     entrypoint: ["alembic", "upgrade", "head"]
     volumes:
       - course_data:/data
+    depends_on:
+      postgres:
+        condition: service_healthy
     restart: "no"
 
   course-service:
@@ -39,7 +64,7 @@ services:
     env_file:
       - .env
     environment:
-      DB__URL: sqlite+aiosqlite:////data/course.db
+      <<: *database-environment
       REDIS__URL: redis://redis:6379/0
       CELERY__BROKER_URL: redis://redis:6379/1
     ports:
@@ -74,7 +99,7 @@ services:
     env_file:
       - .env
     environment:
-      DB__URL: sqlite+aiosqlite:////data/course.db
+      <<: *database-environment
       REDIS__URL: redis://redis:6379/0
       CELERY__BROKER_URL: redis://redis:6379/1
     command: ["celery", "-A", "src.infrastructure.tasks:celery_app", "worker", "--loglevel=INFO", "--concurrency=2"]
@@ -100,7 +125,7 @@ services:
     env_file:
       - .env
     environment:
-      DB__URL: sqlite+aiosqlite:////data/course.db
+      <<: *database-environment
       REDIS__URL: redis://redis:6379/0
       CELERY__BROKER_URL: redis://redis:6379/1
     command: ["celery", "-A", "src.infrastructure.tasks:celery_app", "beat", "--loglevel=INFO"]
@@ -114,6 +139,7 @@ services:
 
 volumes:
   course_data:
+  postgres_data:
   redis_data:
 
 networks:

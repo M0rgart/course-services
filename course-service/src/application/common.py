@@ -4,7 +4,6 @@ from typing import Any, cast
 from uuid import UUID
 
 from sqlalchemy import select, update
-from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 
 from src.application.dto import (
     Pagination,
@@ -40,18 +39,8 @@ async def _check_idempotency(
     actor_id: UUID,
 ) -> dict[str, Any] | None:
     scoped_key = _scoped_idempotency_key(key, operation, actor_id)
-    claim = (
-        sqlite_insert(models.IdempotencyRecord)
-        .values(
-            key=scoped_key,
-            payload_hash=_hash(payload),
-            response_json="{}",
-        )
-        .on_conflict_do_nothing(index_elements=[models.IdempotencyRecord.key])
-        .returning(models.IdempotencyRecord.key)
-    )
-    claimed_key = (await repository.execute(claim)).scalar_one_or_none()
-    if claimed_key is not None:
+    claimed = await repository.claim_idempotency(scoped_key, _hash(payload))
+    if claimed:
         return None
     record = await repository.get(models.IdempotencyRecord, scoped_key)
     if record is None:

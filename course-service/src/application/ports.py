@@ -24,6 +24,16 @@ class Repository(Protocol):
 
     async def flush(self) -> None: ...
 
+    async def claim_idempotency(self, key: str, payload_hash: str) -> bool: ...
+
+    async def reserve_submission_attempt(
+        self,
+        assignment_id: UUID,
+        student_id: UUID,
+        initial_count: int,
+        submit_limit: int,
+    ) -> int | None: ...
+
 
 @dataclass(frozen=True)
 class OutboxMessage:

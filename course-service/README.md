@@ -244,9 +244,12 @@ Course Service напрямую интегрируется только с Mater
 ## Lab 08 — тестирование, контейнеризация и CI
 
 `Dockerfile` использует multi-stage сборку и запускает runtime от UID `10001`. Корневой
-`docker-compose.yml` разворачивает course-service, Redis, Celery worker и beat; на хост опубликован
-только API (`127.0.0.1:8000`), SQLite хранится в named volume. Интеграционные Redis-тесты используют
-Testcontainers. GitHub Actions прогоняет тесты (coverage gate 75%), анализаторы и сборку image.
+`docker-compose.yml` разворачивает course-service, Redis, PostgreSQL, Celery worker и beat; на хост
+опубликован только API (`127.0.0.1:8000`). По умолчанию используется SQLite в named volume.
+Чтобы переключиться на PostgreSQL, задайте в корневом `.env` переменную
+`DB__URL=postgresql+asyncpg://course:course@postgres:5432/course`. URL общий для миграций, API и Celery.
+Интеграционные Redis-тесты используют Testcontainers. GitHub Actions прогоняет тесты (coverage gate
+75%), анализаторы и сборку image.
 
 Полная инструкция с командами подготовки окружения, запуска, E2E/API-демонстрации и проверки
 Docker-сети находится в [`DEMO.md`](../DEMO.md).

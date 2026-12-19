@@ -94,6 +94,18 @@ class FakeRepository(Repository):
     async def flush(self) -> None:
         return None
 
+    async def claim_idempotency(self, key: str, payload_hash: str) -> bool:
+        return True
+
+    async def reserve_submission_attempt(
+        self,
+        assignment_id: UUID,
+        student_id: UUID,
+        initial_count: int,
+        submit_limit: int,
+    ) -> int | None:
+        return initial_count if initial_count <= submit_limit else None
+
 
 class FakeOutboxRepository(OutboxRepository):
     async def add(self, event: OutboxEvent) -> None:

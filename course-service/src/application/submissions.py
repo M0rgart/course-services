@@ -4,7 +4,6 @@ from uuid import UUID
 
 from pydantic import AnyUrl, TypeAdapter
 from sqlalchemy import func, select
-from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 
 from src.application.common import (
     _check_idempotency,
@@ -95,22 +94,12 @@ async def create_submission(
             )
         )
     ).scalar_one()
-    counter = models.SubmissionAttemptCounter
-    stmt = (
-        sqlite_insert(counter)
-        .values(
-            assignment_id=payload.assignment_id,
-            student_id=actor_id,
-            attempt_count=existing + 1,
-        )
-        .on_conflict_do_update(
-            index_elements=[counter.assignment_id, counter.student_id],
-            set_={"attempt_count": counter.attempt_count + 1},
-            where=counter.attempt_count < assignment.submit_limit,
-        )
-        .returning(counter.attempt_count)
+    reserved_attempt = await repository.reserve_submission_attempt(
+        payload.assignment_id,
+        actor_id,
+        existing + 1,
+        assignment.submit_limit,
     )
-    reserved_attempt = (await repository.execute(stmt)).scalar_one_or_none()
     if reserved_attempt is None or reserved_attempt > assignment.submit_limit:
         raise RateLimitError()
     submission = models.Submission(

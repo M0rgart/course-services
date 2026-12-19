@@ -5,6 +5,7 @@ from typing import Any, TypeVar, cast
 from uuid import UUID
 
 from sqlalchemy import and_, or_, select, update
+from sqlalchemy.dialects.postgresql import insert as postgresql_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.engine import Result
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -25,6 +26,15 @@ from src.core.exceptions import IdempotencyConflictError
 from src.core.models import IntegrationService
 
 EntityT = TypeVar("EntityT")
+
+
+def _dialect_insert(session: AsyncSession, table: Any) -> Any:
+    dialect = session.get_bind().dialect.name
+    if dialect == "sqlite":
+        return sqlite_insert(table)
+    if dialect == "postgresql":
+        return postgresql_insert(table)
+    raise NotImplementedError(f"Database dialect {dialect!r} is not supported")
 
 
 def _hash(value: str) -> str:
@@ -53,6 +63,39 @@ class SqlAlchemyRepository(Repository):
 
     async def flush(self) -> None:
         await self._session.flush()
+
+    async def claim_idempotency(self, key: str, payload_hash: str) -> bool:
+        statement = (
+            _dialect_insert(self._session, models.IdempotencyRecord)
+            .values(key=key, payload_hash=payload_hash, response_json="{}")
+            .on_conflict_do_nothing(index_elements=[models.IdempotencyRecord.key])
+            .returning(models.IdempotencyRecord.key)
+        )
+        return (await self._session.execute(statement)).scalar_one_or_none() is not None
+
+    async def reserve_submission_attempt(
+        self,
+        assignment_id: UUID,
+        student_id: UUID,
+        initial_count: int,
+        submit_limit: int,
+    ) -> int | None:
+        counter = models.SubmissionAttemptCounter
+        statement = (
+            _dialect_insert(self._session, counter)
+            .values(
+                assignment_id=assignment_id,
+                student_id=student_id,
+                attempt_count=initial_count,
+            )
+            .on_conflict_do_update(
+                index_elements=[counter.assignment_id, counter.student_id],
+                set_={"attempt_count": counter.attempt_count + 1},
+                where=counter.attempt_count < submit_limit,
+            )
+            .returning(counter.attempt_count)
+        )
+        return (await self._session.execute(statement)).scalar_one_or_none()
 
 
 class SqlAlchemyCourseRepository(CourseRepository):
@@ -93,7 +136,7 @@ class SqlAlchemyIdempotencyRepository(IdempotencyRepository):
     ) -> dict[str, Any] | None:
         storage_key = _idempotency_storage_key(key, operation, actor_id)
         insert = (
-            sqlite_insert(models.IdempotencyRecord)
+            _dialect_insert(self._session, models.IdempotencyRecord)
             .values(key=storage_key, payload_hash=_hash(payload), response_json="{}")
             .on_conflict_do_nothing(index_elements=[models.IdempotencyRecord.key])
             .returning(models.IdempotencyRecord.key)
@@ -163,7 +206,7 @@ class SqlAlchemyWebhookEventRepository(WebhookEventRepository):
 
     async def claim(self, event_id: UUID, event_type: str, payload_hash: str) -> str | None:
         insert = (
-            sqlite_insert(models.WebhookEvent)
+            _dialect_insert(self._session, models.WebhookEvent)
             .values(
                 event_id=event_id,
                 event_type=event_type,

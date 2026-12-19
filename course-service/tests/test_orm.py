@@ -20,6 +20,7 @@ from src.core.models import (
     Assignment,
     Course,
     CourseStudent,
+    IdempotencyRecord,
     Review,
     ReviewStatus,
     ReviewType,
@@ -27,6 +28,7 @@ from src.core.models import (
     SubmissionAttemptCounter,
     SubmissionStatus,
 )
+from src.infrastructure.sqlalchemy_repositories import SqlAlchemyRepository
 from src.infrastructure.unit_of_work import SqlAlchemyUnitOfWorkFactory
 
 pytestmark = pytest.mark.database
@@ -114,6 +116,46 @@ async def test_lazy_loading_causes_n_plus_one_and_selectin_fixes_it(tmp_path: Pa
         assert loaded_assignments == COURSES * ASSIGNMENTS_PER_COURSE
     finally:
         event.remove(engine.sync_engine, "before_cursor_execute", _record_statement)
+        await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_repository_upserts_work_with_sqlite(tmp_path: Path) -> None:
+    engine = await _prepare_engine(tmp_path)
+    session_factory = _session_factory(engine)
+    try:
+        async with session_factory() as session:
+            repository = SqlAlchemyRepository(session)
+            assert await repository.claim_idempotency("key", "payload-hash")
+            assert not await repository.claim_idempotency("key", "payload-hash")
+            record = await repository.get(IdempotencyRecord, "key")
+            assert record is not None
+            assert record.payload_hash == "payload-hash"
+
+            course = Course(title="Course", teacher_id=uuid4())
+            session.add(course)
+            await session.flush()
+            assignment = Assignment(
+                title="Assignment",
+                course_id=course.id,
+                submit_limit=2,
+                date_start=date.today(),
+                date_end=date.today() + timedelta(days=7),
+            )
+            session.add(assignment)
+            await session.flush()
+
+            student_id = uuid4()
+            assert await repository.reserve_submission_attempt(
+                assignment.id, student_id, 1, 2
+            ) == 1
+            assert await repository.reserve_submission_attempt(
+                assignment.id, student_id, 1, 2
+            ) == 2
+            assert await repository.reserve_submission_attempt(
+                assignment.id, student_id, 1, 2
+            ) is None
+    finally:
         await engine.dispose()
 
 

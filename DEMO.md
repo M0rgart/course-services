@@ -24,6 +24,10 @@ Compose поднимает Course Service, Redis, Celery worker и Celery beat. 
 <http://localhost:8000>, Swagger UI — на <http://localhost:8000/docs>, проверка готовности — на
 <http://localhost:8000/service>.
 
+По умолчанию приложение использует SQLite. Для PostgreSQL укажите в корневом `.env`
+`DB__URL=postgresql+asyncpg://course:course@postgres:5432/course` и пересоздайте контейнеры командой
+`docker compose up -d --build`. PostgreSQL уже входит в Compose; миграции выполняются автоматически.
+
 Полезные команды управления:
 
 ```powershell
