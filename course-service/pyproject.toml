@@ -48,7 +48,12 @@ minversion = "8.0"
 testpaths = ["tests"]
 asyncio_mode = "auto"
 addopts = "-ra --strict-markers --cov=src --cov-report=term-missing --cov-fail-under=75"
-markers = ["integration: tests that start real infrastructure with Testcontainers"]
+markers = [
+    "unit: isolated unit tests",
+    "api: tests for HTTP API endpoints",
+    "database: tests for ORM and database behavior",
+    "integration: tests that start real infrastructure with Testcontainers",
+]
 
 [tool.coverage.run]
 source = ["src"]
