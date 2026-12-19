@@ -1,6 +1,6 @@
 x-database-environment: &database-environment
-  #DB__URL: postgresql+asyncpg://course:course@postgres:5432/course
-  DB__URL: "${DB__URL:-sqlite+aiosqlite:////data/course.db}"
+  DB__URL: postgresql+asyncpg://course:course@postgres:5432/course
+  #DB__URL: "${DB__URL:-sqlite+aiosqlite:////data/course.db}"
 
 services:
   postgres:
