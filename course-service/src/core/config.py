@@ -32,6 +32,18 @@ class SecuritySettings(BaseModel):
     body_limit_bytes: int = 1_048_576
 
 
+class RedisSettings(BaseModel):
+    url: str | None = None
+    cache_ttl_seconds: int = Field(default=30, ge=1)
+    rate_limit_requests: int = Field(default=120, ge=1)
+    rate_limit_window_seconds: int = Field(default=60, ge=1)
+
+
+class CelerySettings(BaseModel):
+    broker_url: str = "redis://localhost:6379/1"
+    task_max_retries: int = Field(default=3, ge=0, le=10)
+
+
 class RetrySettings(BaseModel):
     max_attempts: int = Field(default=3, ge=1, le=10)
     base_delay_seconds: float = Field(default=0.1, ge=0)
@@ -96,6 +108,8 @@ class Settings(BaseSettings):
     db: DatabaseSettings = Field(default_factory=DatabaseSettings)
     jwt: JWTSettings
     security: SecuritySettings = Field(default_factory=SecuritySettings)
+    redis: RedisSettings = Field(default_factory=RedisSettings)
+    celery: CelerySettings = Field(default_factory=CelerySettings)
     review: ReviewSettings = Field(default_factory=ReviewSettings)
     materials: MaterialsSettings = Field(default_factory=MaterialsSettings)
     artifacts: ArtifactsSettings = Field(default_factory=ArtifactsSettings)
