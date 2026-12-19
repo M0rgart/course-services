@@ -35,6 +35,17 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
         return response
 
 
+class JSONCharsetMiddleware(BaseHTTPMiddleware):
+    async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
+        response = await call_next(request)
+        content_type = response.headers.get("Content-Type", "")
+        media_type = content_type.partition(";")[0]
+        is_json = media_type.endswith("/json") or media_type.endswith("+json")
+        if is_json and "charset=" not in content_type.lower():
+            response.headers["Content-Type"] = f"{content_type}; charset=utf-8"
+        return response
+
+
 class BodySizeLimitMiddleware(BaseHTTPMiddleware):
     def __init__(self, app: ASGIApp, max_bytes: int) -> None:
         super().__init__(app)
@@ -112,3 +123,4 @@ def install_middlewares(app: FastAPI, settings: Settings) -> None:
     app.add_middleware(SecurityHeadersMiddleware)
     app.add_middleware(BodySizeLimitMiddleware, max_bytes=settings.security.body_limit_bytes)
     app.add_middleware(RequestIDMiddleware)
+    app.add_middleware(JSONCharsetMiddleware)
