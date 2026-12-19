@@ -9,8 +9,8 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from src.core import models
 from src.core.config import DatabaseSettings, JWTSettings, Settings
+from src.core.db import Base
 from src.web.app import create_app
 from src.web.lifespans import lifespan_app
 
@@ -34,7 +34,7 @@ def app(settings: Settings) -> FastAPI:
 @asynccontextmanager
 async def _test_lifespan(app: FastAPI) -> AsyncIterator[None]:
     async with app.state.db.engine.begin() as connection:
-        await connection.run_sync(models.Base.metadata.create_all)
+        await connection.run_sync(Base.metadata.create_all)
     async with lifespan_app(app):
         yield
 

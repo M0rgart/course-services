@@ -146,15 +146,11 @@ async def test_repository_upserts_work_with_sqlite(tmp_path: Path) -> None:
             await session.flush()
 
             student_id = uuid4()
-            assert await repository.reserve_submission_attempt(
-                assignment.id, student_id, 1, 2
-            ) == 1
-            assert await repository.reserve_submission_attempt(
-                assignment.id, student_id, 1, 2
-            ) == 2
-            assert await repository.reserve_submission_attempt(
-                assignment.id, student_id, 1, 2
-            ) is None
+            assert await repository.reserve_submission_attempt(assignment.id, student_id, 1, 2) == 1
+            assert await repository.reserve_submission_attempt(assignment.id, student_id, 1, 2) == 2
+            assert (
+                await repository.reserve_submission_attempt(assignment.id, student_id, 1, 2) is None
+            )
     finally:
         await engine.dispose()
 
