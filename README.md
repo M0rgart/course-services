@@ -1,37 +1,31 @@
-# course-services
+# Course Services
 
-Монорепозиторий backend-сервисов для курсов.
+Монорепозиторий backend-сервисов для учебной платформы.
 
 ## Сервисы
 
-- **bff** — Backend-for-Frontend
-- **code-coordinator** — координатор кода
-- **course-service** — основной сервис курсов (FastAPI)
-- **plagiarism-service** — проверка на плагиат
+| Каталог               | Назначение                                | Состояние                                                                     |
+| --------------------- | ----------------------------------------- | ----------------------------------------------------------------------------- |
+| `course-service/`     | REST API курсов, заданий, сдач и проверок | Реализован на FastAPI; детали — в [README сервиса](course-service/README.md). |
+| `bff/`                | Backend for Frontend                      | Каркас.                                                                       |
+| `code-coordinator/`   | Координатор проверки кода                 | Каркас; course-service напрямую его не вызывает.                              |
+| `plagiarism-service/` | Проверка на плагиат                       | Каркас; course-service напрямую его не вызывает.                              |
 
-## Запуск course-service
+## Запуск и документация
 
-```bash
-cd course-service
-uv sync --all-groups
-uv run uvicorn src.main:app --host 127.0.0.1 --port 8888 --env-file .env --log-config log-config.yaml
+- [Полная инструкция по запуску и демонстрации](DEMO.md): Docker Compose, API, Redis, Celery, тесты
+  и анализаторы.
+- [Подробный разбор для защиты](course-service/docs/защита.md).
+- [Краткая шпаргалка](course-service/docs/шпаргалка-защита.md).
+- [Правила внешних HTTP-интеграций](course-service/docs/integrations.md).
+
+Для быстрого старта с Docker Desktop скопируйте `.env.example` в `.env`, замените секреты и
+выполните из корня:
+
+```powershell
+docker compose up -d --build
+Start-Process http://localhost:8000/docs
 ```
 
-Открыть: http://127.0.0.1:8888/docs
-
-## Тесты
-
-```bash
-cd course-service
-uv run pytest
-```
-
-## Линтеры
-
-```bash
-uv run ruff check ./src ./tests ./migrations
-uv run black --check ./src ./tests ./migrations ./generated
-uv run isort ./src ./tests ./migrations ./generated --check
-uv run mypy ./src ./tests --config-file pyproject.toml
-uv run pylint ./src --rcfile pyproject.toml
-```
+Все команды и ожидаемые результаты перечислены в [`DEMO.md`](DEMO.md). В репозиторий не добавляйте
+`.env` и JWT-токены.
