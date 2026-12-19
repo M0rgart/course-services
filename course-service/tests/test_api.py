@@ -8,6 +8,8 @@ from fastapi.testclient import TestClient
 
 from src.core.config import Settings
 
+pytestmark = pytest.mark.api
+
 
 @pytest.fixture
 def token_factory(settings: Settings):

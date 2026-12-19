@@ -13,6 +13,8 @@ from src.infrastructure.cache import RedisCache
 from src.web.app import create_app
 from src.web.lifespans import lifespan_app
 
+pytestmark = pytest.mark.integration
+
 
 @pytest.fixture(scope="module")
 def redis_url() -> Iterator[str]:
@@ -20,7 +22,6 @@ def redis_url() -> Iterator[str]:
         yield f"redis://{container.get_container_host_ip()}:{container.get_exposed_port(6379)}/0"
 
 
-@pytest.mark.integration
 @pytest.mark.asyncio
 async def test_redis_cache_and_shared_rate_limit(redis_url: str) -> None:
     client = Redis.from_url(redis_url, decode_responses=True)
@@ -45,7 +46,6 @@ async def test_redis_cache_and_shared_rate_limit(redis_url: str) -> None:
         await client.aclose()
 
 
-@pytest.mark.integration
 def test_api_uses_and_invalidates_redis_course_cache(
     redis_url: str, settings: Settings, token_factory
 ) -> None:
@@ -85,7 +85,6 @@ def test_api_uses_and_invalidates_redis_course_cache(
         cache_client.close()
 
 
-@pytest.mark.integration
 def test_api_enforces_redis_rate_limit(redis_url: str, settings: Settings, token_factory) -> None:
     from src.web.routers import all_routers
 

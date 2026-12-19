@@ -27,6 +27,8 @@ from src.infrastructure.outbox import OutboxDispatcher, OutboxPublishError
 from src.infrastructure.unit_of_work import SqlAlchemyUnitOfWorkFactory
 from src.web.schemas import CourseCreate
 
+pytestmark = pytest.mark.database
+
 
 class FakeCourseRepository(CourseRepository):
     def __init__(self) -> None:
@@ -166,6 +168,7 @@ class FakeUnitOfWork(UnitOfWork):
 
 
 @pytest.mark.asyncio
+@pytest.mark.unit
 async def test_create_course_use_case_uses_only_ports() -> None:
     unit_of_work = FakeUnitOfWork()
     use_case = CreateCourseUseCase(unit_of_work)

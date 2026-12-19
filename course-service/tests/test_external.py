@@ -29,6 +29,8 @@ from src.infrastructure.http.materials import HttpMaterialsGateway
 from src.infrastructure.http.signature import sign_webhook
 from src.infrastructure.http.webhooks import HmacWebhookVerifier
 
+pytestmark = pytest.mark.unit
+
 BASE_URL = "https://integration.example.test"
 SECRET = "s" * 40
 

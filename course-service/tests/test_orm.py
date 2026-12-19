@@ -29,6 +29,8 @@ from src.core.models import (
 )
 from src.infrastructure.unit_of_work import SqlAlchemyUnitOfWorkFactory
 
+pytestmark = pytest.mark.database
+
 COURSES = 4
 ASSIGNMENTS_PER_COURSE = 2
 

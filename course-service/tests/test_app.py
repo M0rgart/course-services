@@ -4,6 +4,8 @@ import pytest
 import yaml
 from fastapi.testclient import TestClient
 
+pytestmark = pytest.mark.api
+
 
 @pytest.mark.parametrize(
     "url_path,status,response_json",

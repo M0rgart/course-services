@@ -27,6 +27,8 @@ from src.core.models import (
 from src.infrastructure.http.signature import sign_webhook
 from src.infrastructure.unit_of_work import SqlAlchemyUnitOfWorkFactory
 
+pytestmark = pytest.mark.api
+
 
 def _auth(token_factory, role: str, user_id: UUID) -> dict[str, str]:
     return {"Authorization": f"Bearer {token_factory(role, user_id)}"}
