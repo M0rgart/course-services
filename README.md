@@ -15,8 +15,6 @@
 
 - [Полная инструкция по запуску и демонстрации](DEMO.md): Docker Compose, API, Redis, Celery, тесты
   и анализаторы.
-- [Подробный разбор для защиты](course-service/docs/защита.md).
-- [Краткая шпаргалка](course-service/docs/шпаргалка-защита.md).
 - [Правила внешних HTTP-интеграций](course-service/docs/integrations.md).
 
 Для быстрого старта с Docker Desktop скопируйте `.env.example` в `.env`, замените секреты и
@@ -26,6 +24,3 @@
 docker compose up -d --build
 Start-Process http://localhost:8000/docs
 ```
-
-Все команды и ожидаемые результаты перечислены в [`DEMO.md`](DEMO.md). В репозиторий не добавляйте
-`.env` и JWT-токены.
