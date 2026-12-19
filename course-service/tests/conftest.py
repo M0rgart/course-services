@@ -1,4 +1,5 @@
-from collections.abc import Iterator
+from collections.abc import AsyncIterator, Iterator
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 from uuid import UUID, uuid4
@@ -8,6 +9,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from src.core import models
 from src.core.config import DatabaseSettings, JWTSettings, Settings
 from src.web.app import create_app
 from src.web.lifespans import lifespan_app
@@ -26,7 +28,20 @@ def settings(tmp_path: Path) -> Settings:
 def app(settings: Settings) -> FastAPI:
     from src.web.routers import all_routers
 
-    return create_app(settings, all_routers, user_lifespan=lifespan_app)
+    return create_app(settings, all_routers, user_lifespan=_test_lifespan)
+
+
+@asynccontextmanager
+async def _test_lifespan(app: FastAPI) -> AsyncIterator[None]:
+    async with app.state.db.engine.begin() as connection:
+        await connection.run_sync(models.Base.metadata.create_all)
+    async with lifespan_app(app):
+        yield
+
+
+@pytest.fixture
+def test_lifespan():
+    return _test_lifespan
 
 
 @pytest.fixture

@@ -11,7 +11,6 @@ from testcontainers.redis import RedisContainer
 from src.core.config import Settings
 from src.infrastructure.cache import RedisCache
 from src.web.app import create_app
-from src.web.lifespans import lifespan_app
 
 pytestmark = pytest.mark.integration
 
@@ -47,13 +46,13 @@ async def test_redis_cache_and_shared_rate_limit(redis_url: str) -> None:
 
 
 def test_api_uses_and_invalidates_redis_course_cache(
-    redis_url: str, settings: Settings, token_factory
+    redis_url: str, settings: Settings, token_factory, test_lifespan
 ) -> None:
     from src.web.routers import all_routers
 
     settings.redis.url = redis_url
     settings.redis.rate_limit_requests = 100
-    app = create_app(settings, all_routers, user_lifespan=lifespan_app)
+    app = create_app(settings, all_routers, user_lifespan=test_lifespan)
     admin_id = uuid4()
     headers = {
         "Authorization": f"Bearer {token_factory('admin', admin_id)}",
@@ -85,14 +84,16 @@ def test_api_uses_and_invalidates_redis_course_cache(
         cache_client.close()
 
 
-def test_api_enforces_redis_rate_limit(redis_url: str, settings: Settings, token_factory) -> None:
+def test_api_enforces_redis_rate_limit(
+    redis_url: str, settings: Settings, token_factory, test_lifespan
+) -> None:
     from src.web.routers import all_routers
 
     isolated_redis_url = redis_url.rsplit("/", maxsplit=1)[0] + "/5"
     asyncio.run(_flush_redis(isolated_redis_url))
     settings.redis.url = isolated_redis_url
     settings.redis.rate_limit_requests = 1
-    app = create_app(settings, all_routers, user_lifespan=lifespan_app)
+    app = create_app(settings, all_routers, user_lifespan=test_lifespan)
     headers = {"Authorization": f"Bearer {token_factory('admin', uuid4())}"}
 
     with TestClient(app) as client:
