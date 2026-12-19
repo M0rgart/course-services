@@ -89,9 +89,18 @@ disallow_untyped_defs = false
 disallow_incomplete_defs = false
 disallow_any_generics = false
 
+[[tool.mypy.overrides]]
+module = ["src.infrastructure.tasks"]
+ignore_missing_imports = true
+disallow_untyped_decorators = false
+
+[[tool.mypy.overrides]]
+module = ["testcontainers.*"]
+ignore_missing_imports = true
+
 [tool.ruff]
 line-length = 100
-target-version = "py314"
+target-version = "py311"
 src = ["src", "tests"]
 exclude = [".venv", "__pycache__", "build", "dist"]
 
@@ -111,7 +120,7 @@ indent-style = "space"
 
 [tool.black]
 line-length = 100
-target-version = ["py314"]
+target-version = ["py311"]
 include = '\.pyi?$'
 extend-exclude = '''
 /(

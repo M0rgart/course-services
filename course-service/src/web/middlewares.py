@@ -75,7 +75,39 @@ class LoggingMiddleware(BaseHTTPMiddleware):
         return response
 
 
+class RedisRateLimitMiddleware(BaseHTTPMiddleware):
+    async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
+        settings = request.app.state.settings.redis
+        cache = getattr(request.app.state, "cache", None)
+        if cache is None or not request.url.path.startswith("/api/"):
+            return await call_next(request)
+
+        client_ip = request.client.host if request.client is not None else "unknown"
+        allowed, retry_after = await cache.allow_request(
+            f"rate-limit:{client_ip}",
+            settings.rate_limit_requests,
+            settings.rate_limit_window_seconds,
+        )
+        if not allowed:
+            return JSONResponse(
+                status_code=429,
+                content={
+                    "error": {
+                        "code": "RATE_LIMITED",
+                        "message": "Превышен лимит запросов",
+                        "status": 429,
+                        "path": request.url.path,
+                        "request_id": getattr(request.state, "request_id", ""),
+                    }
+                },
+                headers={"Retry-After": str(retry_after)},
+                media_type="application/problem+json",
+            )
+        return await call_next(request)
+
+
 def install_middlewares(app: FastAPI, settings: Settings) -> None:
+    app.add_middleware(RedisRateLimitMiddleware)
     app.add_middleware(LoggingMiddleware)
     app.add_middleware(SecurityHeadersMiddleware)
     app.add_middleware(BodySizeLimitMiddleware, max_bytes=settings.security.body_limit_bytes)

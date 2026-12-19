@@ -14,6 +14,7 @@ from src.application.ports import ArtifactsGateway, MaterialsGateway
 from src.core.config import Settings, get_settings
 from src.core.db import Database
 from src.core.exceptions import DomainError
+from src.infrastructure.cache import RedisCache, close_redis
 from src.infrastructure.http.artifacts import (
     HttpArtifactsGateway,
     SimulatedArtifactsGateway,
@@ -56,10 +57,13 @@ def _make_lifespan(user_lifespan: Lifespan) -> Lifespan:
         settings: Settings = app.state.settings
         app.state.db = Database(settings)
         app.state.uow_factory = SqlAlchemyUnitOfWorkFactory(app.state.db.session_factory)
-
         materials_client: ResilientHttpClient | None = None
         artifacts_client: ResilientHttpClient | None = None
+        redis_client = None
         try:
+            app.state.cache = None
+            if settings.redis.url:
+                app.state.cache, redis_client = RedisCache.from_url(settings.redis.url)
             materials_gateway: MaterialsGateway
             if settings.materials.url:
                 materials_client = ResilientHttpClient(
@@ -115,6 +119,7 @@ def _make_lifespan(user_lifespan: Lifespan) -> Lifespan:
                     await asyncio.gather(outbox_task, reconcile_task)
         finally:
             await app.state.db.dispose()
+            await close_redis(redis_client)
             if materials_client is not None:
                 await materials_client.aclose()
             if artifacts_client is not None:

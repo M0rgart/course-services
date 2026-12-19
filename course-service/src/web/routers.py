@@ -1,3 +1,4 @@
+import json
 from typing import Annotated
 from uuid import UUID
 
@@ -88,6 +89,12 @@ WEBHOOK_OPENAPI_EXTRA = {
         },
     ],
 }
+
+
+async def _invalidate_courses(request: Request) -> None:
+    cache = getattr(request.app.state, "cache", None)
+    if cache is not None:
+        await cache.invalidate_courses()
 
 
 @service_router.get("", response_model=ServiceInfo, status_code=200)
@@ -209,15 +216,42 @@ async def get_material_job(
 
 @courses_router.get("", response_model=Courses, responses={"401": {"model": Error}})
 async def list_courses(
+    request: Request,
     user: CurrentUserDep,
     page: PageDep,
     repository: RepositoryDep,
     sort: str | None = None,
     status: CourseStatus | None = None,
 ) -> Courses:
-    return await courses.list_courses(
+    cache = getattr(request.app.state, "cache", None)
+    cache_version = await cache.course_version() if cache is not None else 0
+    cache_key = f"courses:list:v{cache_version}:" + json.dumps(
+        {
+            "actor": str(user.id),
+            "role": user.role,
+            "offset": page.offset,
+            "limit": page.limit,
+            "sort": sort,
+            "status": status.value if status is not None else None,
+        },
+        sort_keys=True,
+        separators=(",", ":"),
+    )
+    if cache is not None:
+        cached = await cache.get_json(cache_key)
+        if cached is not None:
+            return Courses.model_validate(cached)
+
+    result = await courses.list_courses(
         repository, page.offset, page.limit, sort, status, user.id, user.role
     )
+    if cache is not None:
+        await cache.set_json(
+            cache_key,
+            result.model_dump(mode="json"),
+            request.app.state.settings.redis.cache_ttl_seconds,
+        )
+    return result
 
 
 @courses_router.post(
@@ -232,12 +266,16 @@ async def list_courses(
     },
 )
 async def create_course(
+    request: Request,
     idempotency_key: IdempotencyKey,
     body: CourseCreate,
     user: AdminDep,
     unit_of_work: UnitOfWorkDep,
 ) -> Course:
-    return await CreateCourseUseCase(unit_of_work).execute(str(idempotency_key), body, user.id)
+    course = await CreateCourseUseCase(unit_of_work).execute(str(idempotency_key), body, user.id)
+    await unit_of_work.commit()
+    await _invalidate_courses(request)
+    return course
 
 
 @courses_router.get(
@@ -262,13 +300,18 @@ async def get_course_students(
     },
 )
 async def enroll_student(
+    request: Request,
     course_id: UUID,
     student_id: UUID,
     idempotency_key: IdempotencyKey,
     _user: AdminDep,
-    repository: RepositoryDep,
+    unit_of_work: UnitOfWorkDep,
 ) -> None:
-    await courses.enroll_student(repository, str(idempotency_key), course_id, student_id, _user.id)
+    await courses.enroll_student(
+        unit_of_work.repository, str(idempotency_key), course_id, student_id, _user.id
+    )
+    await unit_of_work.commit()
+    await _invalidate_courses(request)
 
 
 @courses_router.delete(
@@ -277,12 +320,15 @@ async def enroll_student(
     responses={"401": {"model": Error}, "403": {"model": Error}, "404": {"model": Error}},
 )
 async def unenroll_student(
+    request: Request,
     course_id: UUID,
     student_id: UUID,
     _user: AdminDep,
-    repository: RepositoryDep,
+    unit_of_work: UnitOfWorkDep,
 ) -> None:
-    await courses.unenroll_student(repository, course_id, student_id)
+    await courses.unenroll_student(unit_of_work.repository, course_id, student_id)
+    await unit_of_work.commit()
+    await _invalidate_courses(request)
 
 
 @courses_router.get(
@@ -305,12 +351,18 @@ async def get_course(course_id: UUID, user: CurrentUserDep, repository: Reposito
     },
 )
 async def update_course(
+    request: Request,
     course_id: UUID,
     body: CourseUpdate,
     user: TeacherDep,
-    repository: RepositoryDep,
+    unit_of_work: UnitOfWorkDep,
 ) -> Course:
-    return await courses.update_course(repository, course_id, body, user.id, user.role)
+    course = await courses.update_course(
+        unit_of_work.repository, course_id, body, user.id, user.role
+    )
+    await unit_of_work.commit()
+    await _invalidate_courses(request)
+    return course
 
 
 @courses_router.put(
@@ -324,12 +376,18 @@ async def update_course(
     },
 )
 async def replace_course(
+    request: Request,
     course_id: UUID,
     body: CourseReplace,
     user: AdminDep,
-    repository: RepositoryDep,
+    unit_of_work: UnitOfWorkDep,
 ) -> Course:
-    return await courses.update_course(repository, course_id, body, user.id, user.role)
+    course = await courses.update_course(
+        unit_of_work.repository, course_id, body, user.id, user.role
+    )
+    await unit_of_work.commit()
+    await _invalidate_courses(request)
+    return course
 
 
 @courses_router.delete(
@@ -337,8 +395,12 @@ async def replace_course(
     status_code=204,
     responses={"401": {"model": Error}, "403": {"model": Error}, "404": {"model": Error}},
 )
-async def delete_course(course_id: UUID, _user: AdminDep, repository: RepositoryDep) -> None:
-    await courses.delete_course(repository, course_id)
+async def delete_course(
+    request: Request, course_id: UUID, _user: AdminDep, unit_of_work: UnitOfWorkDep
+) -> None:
+    await courses.delete_course(unit_of_work.repository, course_id)
+    await unit_of_work.commit()
+    await _invalidate_courses(request)
 
 
 @submissions_router.post(
