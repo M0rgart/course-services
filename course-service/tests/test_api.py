@@ -1,3 +1,4 @@
+import json
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, date, datetime, timedelta
 from uuid import UUID, uuid4
@@ -480,3 +481,38 @@ def test_idempotency_key_is_scoped_to_actor_and_operation(
         headers={**admin_one, "Idempotency-Key": shared_key},
     )
     assert conflict.status_code == 409
+
+
+def test_utf8_course_text_round_trips_through_api_and_database(
+    app_client: TestClient, token_factory
+) -> None:
+    title = "Курс по алгоритмам и структурам данных"
+    description = "Описание курса на русском языке проходит через HTTP и сохраняется в базе данных."
+    payload = {
+        "title": title,
+        "description": description,
+        "teacher_id": str(uuid4()),
+    }
+    admin = {"Authorization": f"Bearer {token_factory('admin', uuid4())}"}
+
+    created = app_client.post(
+        "/api/v1/courses",
+        content=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+        headers={
+            **admin,
+            "Content-Type": "application/json; charset=utf-8",
+            "Idempotency-Key": str(uuid4()),
+        },
+    )
+
+    assert created.status_code == 201
+    assert "charset=utf-8" in created.headers["content-type"].lower()
+    assert title in created.content.decode("utf-8")
+    course_id = created.json()["id"]
+    loaded = app_client.get(f"/api/v1/courses/{course_id}", headers=admin)
+
+    assert loaded.status_code == 200
+    assert "charset=utf-8" in loaded.headers["content-type"].lower()
+    assert title in loaded.content.decode("utf-8")
+    assert loaded.json()["title"] == title
+    assert loaded.json()["description"] == description
