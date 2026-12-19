@@ -1,0 +1,157 @@
+[project]
+name = "course-services"
+version = "0.1.0"
+description = "Course service description"
+requires-python = ">=3.11"
+dependencies = [
+    "uvicorn==0.53.0",
+    "fastapi==0.141.1",
+    "httpx==0.28.1",
+    "pydantic==2.13.5",
+    "pydantic-settings==2.15.0",
+    "sqlalchemy==2.0.54",
+    "alembic==1.20.0",
+    "pyyaml==6.0.3",
+    "pyjwt==2.10.1",
+    "aiosqlite==0.22.1",
+    "asyncpg>=0.31,<1",
+    "typing-extensions==4.15.0",
+    "celery[redis]>=5.5,<6",
+    "redis>=5,<7",
+]
+
+[dependency-groups]
+dev = [
+    { include-group = "test" },
+    { include-group = "lint" },
+    "types-pyyaml>=6.0.12.20261103",
+]
+test = [
+    "pytest==9.1.1",
+    "pytest-asyncio==1.4.0",
+    "pytest-cov==7.1.0",
+    "httpx2==2.13.0",
+    "locust==2.46.5",
+    "aiosqlite==0.22.1",
+    "testcontainers[redis]>=4.13,<5",
+]
+lint = [
+    "pylint==4.0.8",
+    "mypy==2.3.1",
+    "ruff==0.16.8",
+    "black==26.5.1",
+    "radon==6.0.1",
+    "isort==9.0.1",
+]
+
+[tool.pytest.ini_options]
+minversion = "8.0"
+testpaths = ["tests"]
+asyncio_mode = "auto"
+addopts = "-ra --strict-markers --cov=src --cov-report=term-missing --cov-fail-under=75"
+markers = [
+    "unit: isolated unit tests",
+    "api: tests for HTTP API endpoints",
+    "database: tests for ORM and database behavior",
+    "integration: tests that start real infrastructure with Testcontainers",
+]
+
+[tool.coverage.run]
+source = ["src"]
+branch = true
+omit = ["*/tests/*", "*/migrations/*"]
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = false
+exclude_lines = [
+    "pragma: no cover",
+    "if TYPE_CHECKING:",
+    "raise NotImplementedError",
+]
+
+[tool.isort]
+profile = "black"
+line_length = 100
+known_first_party = ["src"]
+src_paths = ["src", "tests"]
+
+[tool.mypy]
+python_version = "3.11"
+strict = true
+warn_unused_configs = true
+warn_redundant_casts = true
+warn_unused_ignores = true
+disallow_untyped_defs = true
+disallow_incomplete_defs = true
+check_untyped_defs = true
+no_implicit_optional = true
+show_error_codes = true
+exclude = ['\.venv', 'build', 'dist']
+
+[[tool.mypy.overrides]]
+module = ["tests.*"]
+disallow_untyped_defs = false
+disallow_incomplete_defs = false
+disallow_any_generics = false
+
+[[tool.mypy.overrides]]
+module = ["src.infrastructure.tasks"]
+ignore_missing_imports = true
+disallow_untyped_decorators = false
+
+[[tool.mypy.overrides]]
+module = ["testcontainers.*"]
+ignore_missing_imports = true
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+src = ["src", "tests"]
+exclude = [".venv", "__pycache__", "build", "dist"]
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "B", "C4", "UP", "N", "S", "RET", "SIM", "TID"]
+ignore = ["E501"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S101"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["src"]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+
+[tool.black]
+line-length = 100
+target-version = ["py311"]
+include = '\.pyi?$'
+extend-exclude = '''
+/(
+    \.venv
+  | \.git
+  | build
+  | dist
+)/
+'''
+
+[tool.pylint.main]
+py-version = "3.11"
+jobs = 0
+ignore = [".venv", "build", "dist"]
+
+[tool.pylint.format]
+max-line-length = 100
+
+[tool.pylint."messages control"]
+disable = [
+    "C0114", "C0115", "C0116", "R0903", "E1101", "E1102", "R0801",
+    "R0901", "R0913", "R0914", "R0917", "W0223", "W0613",
+]
+
+[tool.radon]
+cc_min = "B"
+exclude = ".venv,build,dist,tests"
+show_complexity = true

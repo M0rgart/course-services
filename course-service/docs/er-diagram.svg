@@ -1,0 +1,211 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="830" viewBox="0 0 1600 830" role="img" aria-labelledby="title description">
+  <title id="title">course-service ER-диаграмма</title>
+  <desc id="description">Сущности course-service, их атрибуты, типы данных, внешние ключи и кардинальности 1:N, 1:1 и N:M.</desc>
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L9,3 L0,6 z" fill="#2563eb"/>
+    </marker>
+    <marker id="arrow-dashed" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L9,3 L0,6 z" fill="#d97706"/>
+    </marker>
+    <style>
+      .entity { fill: #ffffff; stroke: #334155; stroke-width: 1.5; }
+      .header { fill: #1e293b; }
+      .title { fill: #ffffff; font: 700 15px 'Segoe UI', Arial, sans-serif; }
+      .attr { fill: #0f172a; font: 12.5px 'Cascadia Code', Consolas, monospace; }
+      .note { fill: #475569; font: italic 11.5px 'Segoe UI', Arial, sans-serif; }
+      .rel { stroke: #2563eb; stroke-width: 2; fill: none; marker-end: url(#arrow); }
+      .rel-dashed { stroke: #d97706; stroke-width: 2; stroke-dasharray: 7 5; fill: none; marker-end: url(#arrow-dashed); }
+      .card { fill: #1d4ed8; font: 700 13px 'Segoe UI', Arial, sans-serif; }
+      .rel-label { fill: #475569; font: 11.5px 'Segoe UI', Arial, sans-serif; }
+      .doc-title { fill: #0f172a; font: 700 24px 'Segoe UI', Arial, sans-serif; }
+      .doc-sub { fill: #475569; font: 13px 'Segoe UI', Arial, sans-serif; }
+      .legend-title { fill: #0f172a; font: 700 14px 'Segoe UI', Arial, sans-serif; }
+      .legend { fill: #334155; font: 12.5px 'Segoe UI', Arial, sans-serif; }
+    </style>
+  </defs>
+
+  <rect width="1600" height="830" fill="#f8fafc"/>
+  <text x="40" y="34" class="doc-title">course-service — ER-диаграмма</text>
+  <text x="40" y="58" class="doc-sub">SQLAlchemy 2.0 / SQLite · связи 1:N, 1:1 и N:M через ассоциативную таблицу course_students</text>
+
+  <!-- courses -->
+  <g transform="translate(40,100)">
+    <rect width="300" height="210" rx="8" class="entity"/>
+    <rect width="300" height="34" rx="8" class="header"/>
+    <text x="14" y="23" class="title">courses</text>
+    <text x="14" y="58" class="attr">id : UUID  PK</text>
+    <text x="14" y="82" class="attr">title : VARCHAR(255)</text>
+    <text x="14" y="106" class="attr">description : VARCHAR(4096)</text>
+    <text x="14" y="130" class="attr">teacher_id : UUID</text>
+    <text x="14" y="154" class="attr">status : ENUM(DRAFT|ACTIVE|CLOSED)</text>
+    <text x="14" y="178" class="attr">created_at : TIMESTAMP</text>
+    <text x="14" y="202" class="attr">updated_at : TIMESTAMP</text>
+  </g>
+
+  <!-- assignments -->
+  <g transform="translate(430,100)">
+    <rect width="330" height="282" rx="8" class="entity"/>
+    <rect width="330" height="34" rx="8" class="header"/>
+    <text x="14" y="23" class="title">assignments</text>
+    <text x="14" y="58" class="attr">id : UUID  PK</text>
+    <text x="14" y="82" class="attr">title : VARCHAR(255)</text>
+    <text x="14" y="106" class="attr">description : VARCHAR(4096)</text>
+    <text x="14" y="130" class="attr">course_id : UUID  FK → courses.id</text>
+    <text x="14" y="154" class="attr">submit_limit : INTEGER</text>
+    <text x="14" y="178" class="attr">date_start : DATE</text>
+    <text x="14" y="202" class="attr">date_end : DATE</text>
+    <text x="14" y="226" class="attr">materials_url : VARCHAR(2048)</text>
+    <text x="14" y="250" class="attr">created_at : TIMESTAMP</text>
+    <text x="14" y="274" class="attr">updated_at : TIMESTAMP</text>
+  </g>
+
+  <!-- submissions -->
+  <g transform="translate(850,100)">
+    <rect width="330" height="234" rx="8" class="entity"/>
+    <rect width="330" height="34" rx="8" class="header"/>
+    <text x="14" y="23" class="title">submissions</text>
+    <text x="14" y="58" class="attr">id : UUID  PK</text>
+    <text x="14" y="82" class="attr">assignment_id : UUID  FK</text>
+    <text x="14" y="106" class="attr">student_id : UUID  (users.id)</text>
+    <text x="14" y="130" class="attr">review_id : UUID  (pointer)</text>
+    <text x="14" y="154" class="attr">repository_url : VARCHAR(2048)</text>
+    <text x="14" y="178" class="attr">artifacts_url : VARCHAR(2048)</text>
+    <text x="14" y="202" class="attr">submitted_at : TIMESTAMP</text>
+    <text x="14" y="226" class="attr">status : ENUM(SUBMITTED|...|FAILED)</text>
+  </g>
+
+  <!-- reviews -->
+  <g transform="translate(1250,100)">
+    <rect width="310" height="282" rx="8" class="entity"/>
+    <rect width="310" height="34" rx="8" class="header"/>
+    <text x="14" y="23" class="title">reviews</text>
+    <text x="14" y="58" class="attr">id : UUID  PK</text>
+    <text x="14" y="82" class="attr">submission_id : UUID  FK, UNIQUE</text>
+    <text x="14" y="106" class="attr">reviewer_id : UUID</text>
+    <text x="14" y="130" class="attr">type : ENUM(MANUAL|AUTO)</text>
+    <text x="14" y="154" class="attr">feedback : VARCHAR(4096)</text>
+    <text x="14" y="178" class="attr">mark : FLOAT</text>
+    <text x="14" y="202" class="attr">auto_score : FLOAT</text>
+    <text x="14" y="226" class="attr">manual : FLOAT</text>
+    <text x="14" y="250" class="attr">created_at : TIMESTAMP</text>
+    <text x="14" y="274" class="attr">status : ENUM(PROCESSING|COMPLETED)</text>
+  </g>
+
+  <!-- course_students -->
+  <g transform="translate(40,420)">
+    <rect width="300" height="138" rx="8" class="entity"/>
+    <rect width="300" height="34" rx="8" class="header"/>
+    <text x="14" y="23" class="title">course_students</text>
+    <text x="14" y="58" class="attr">id : INTEGER  PK</text>
+    <text x="14" y="82" class="attr">course_id : UUID  FK → courses.id</text>
+    <text x="14" y="106" class="attr">student_id : UUID  (users.id)</text>
+    <text x="14" y="130" class="attr">UNIQUE(course_id, student_id)</text>
+  </g>
+
+  <!-- submission_attempt_counters -->
+  <g transform="translate(430,420)">
+    <rect width="330" height="162" rx="8" class="entity"/>
+    <rect width="330" height="34" rx="8" class="header"/>
+    <text x="14" y="23" class="title">submission_attempt_counters</text>
+    <text x="14" y="58" class="attr">id : INTEGER  PK</text>
+    <text x="14" y="82" class="attr">assignment_id : UUID  FK</text>
+    <text x="14" y="106" class="attr">student_id : UUID  (users.id)</text>
+    <text x="14" y="130" class="attr">attempt_count : INTEGER</text>
+    <text x="14" y="154" class="attr">UNIQUE(assignment_id, student_id)</text>
+  </g>
+
+  <!-- idempotency_keys -->
+  <g transform="translate(850,420)">
+    <rect width="330" height="138" rx="8" class="entity"/>
+    <rect width="330" height="34" rx="8" class="header"/>
+    <text x="14" y="23" class="title">idempotency_keys</text>
+    <text x="14" y="58" class="attr">key : VARCHAR(64)  PK</text>
+    <text x="14" y="82" class="attr">payload_hash : VARCHAR(64)</text>
+    <text x="14" y="106" class="attr">response_json : TEXT</text>
+    <text x="14" y="130" class="attr">created_at : TIMESTAMP</text>
+  </g>
+
+  <!-- outbox_events -->
+  <g transform="translate(1250,420)">
+    <rect width="310" height="258" rx="8" class="entity"/>
+    <rect width="310" height="34" rx="8" class="header"/>
+    <text x="14" y="23" class="title">outbox_events</text>
+    <text x="14" y="58" class="attr">id : UUID  PK</text>
+    <text x="14" y="82" class="attr">event_type : VARCHAR(128)</text>
+    <text x="14" y="106" class="attr">payload_json : TEXT</text>
+    <text x="14" y="130" class="attr">status : VARCHAR(16)</text>
+    <text x="14" y="154" class="attr">attempts : INTEGER</text>
+    <text x="14" y="178" class="attr">last_error : VARCHAR(1024)</text>
+    <text x="14" y="202" class="attr">created_at : TIMESTAMP</text>
+    <text x="14" y="226" class="attr">claimed_at : TIMESTAMP</text>
+    <text x="14" y="250" class="attr">processed_at : TIMESTAMP</text>
+  </g>
+
+  <!-- external users -->
+  <g transform="translate(40,650)">
+    <rect width="300" height="114" rx="8" class="entity" stroke-dasharray="6 4"/>
+    <rect width="300" height="34" rx="8" class="header"/>
+    <text x="14" y="23" class="title">users (external)</text>
+    <text x="14" y="58" class="attr">id : UUID  PK</text>
+    <text x="14" y="82" class="attr">role : admin | teacher | student</text>
+    <text x="14" y="106" class="note">Identity-сервис, вне course-service</text>
+  </g>
+
+  <!-- relationships -->
+  <line x1="340" y1="230" x2="424" y2="230" class="rel"/>
+  <text x="350" y="222" class="card">1</text>
+  <text x="404" y="222" class="card">N</text>
+  <text x="350" y="250" class="rel-label">course_id</text>
+
+  <line x1="190" y1="310" x2="190" y2="414" class="rel"/>
+  <text x="200" y="326" class="card">1</text>
+  <text x="200" y="406" class="card">N</text>
+  <text x="200" y="370" class="rel-label">course_id</text>
+
+  <line x1="190" y1="558" x2="190" y2="644" class="rel"/>
+  <text x="200" y="574" class="card">N</text>
+  <text x="200" y="636" class="card">1</text>
+  <text x="200" y="610" class="rel-label">student_id</text>
+
+  <line x1="760" y1="230" x2="844" y2="230" class="rel"/>
+  <text x="770" y="222" class="card">1</text>
+  <text x="826" y="222" class="card">N</text>
+  <text x="770" y="250" class="rel-label">assignment_id</text>
+
+  <line x1="1180" y1="200" x2="1244" y2="200" class="rel"/>
+  <text x="1188" y="192" class="card">1</text>
+  <text x="1234" y="192" class="card">1</text>
+  <text x="1160" y="176" class="rel-label">submission_id (UNIQUE)</text>
+
+  <line x1="595" y1="382" x2="595" y2="414" class="rel"/>
+  <text x="605" y="398" class="card">1</text>
+  <text x="605" y="432" class="card">N</text>
+  <text x="615" y="414" class="rel-label">assignment_id</text>
+
+  <path d="M 1015 334 L 1015 610 L 344 610" class="rel-dashed"/>
+  <text x="690" y="602" class="rel-label">student_id → users.id</text>
+
+  <!-- legend -->
+  <g transform="translate(430,650)">
+    <rect width="810" height="150" rx="8" fill="#ffffff" stroke="#cbd5e1"/>
+    <text x="18" y="30" class="legend-title">Обозначения</text>
+    <line x1="18" y1="52" x2="88" y2="52" class="rel"/>
+    <text x="98" y="56" class="legend">1:N — внешний ключ (FK)</text>
+    <line x1="18" y1="80" x2="88" y2="80" class="rel-dashed"/>
+    <text x="98" y="84" class="legend">N:M — ассоциативная таблица / внешний сервис</text>
+    <text x="18" y="112" class="legend">PK — первичный ключ · FK — внешний ключ · UNIQUE — уникальное ограничение</text>
+    <text x="18" y="134" class="legend">idempotency_keys и outbox_events — инфраструктурные таблицы без внешних ключей</text>
+  </g>
+
+  <!-- cardinality summary -->
+  <g transform="translate(1250,690)">
+    <text x="0" y="14" class="legend-title">Кардинальности</text>
+    <text x="0" y="38" class="legend">courses 1:N assignments</text>
+    <text x="0" y="60" class="legend">assignments 1:N submissions</text>
+    <text x="0" y="82" class="legend">submissions 1:1 reviews</text>
+    <text x="0" y="104" class="legend">courses N:M users</text>
+    <text x="0" y="126" class="legend">(через course_students)</text>
+  </g>
+</svg>

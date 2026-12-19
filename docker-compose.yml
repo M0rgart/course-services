@@ -1,0 +1,149 @@
+x-database-environment: &database-environment
+  DB__URL: postgresql+asyncpg://course:course@postgres:5432/course
+  #DB__URL: "${DB__URL:-sqlite+aiosqlite:////data/course.db}"
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: course-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: course
+      POSTGRES_USER: course
+      POSTGRES_PASSWORD: course
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U course -d course"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks:
+      - backend
+
+  redis:
+    image: redis:7-alpine
+    container_name: course-redis
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks:
+      - backend
+
+  migrate:
+    image: course-service/ympal:20261219
+    build:
+      context: ./course-service
+      dockerfile: Dockerfile
+    container_name: course-migrate
+    env_file:
+      - .env
+    environment:
+      <<: *database-environment
+    entrypoint: ["alembic", "upgrade", "head"]
+    volumes:
+      - course_data:/data
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - backend
+    restart: "no"
+
+  course-service:
+    image: course-service/ympal:20261219
+    build:
+      context: ./course-service
+      dockerfile: Dockerfile
+    container_name: course-service
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      <<: *database-environment
+      REDIS__URL: redis://redis:6379/0
+      CELERY__BROKER_URL: redis://redis:6379/1
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - course_data:/data
+    depends_on:
+      redis:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/service', timeout=3)"
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    networks:
+      - backend
+
+  celery-worker:
+    image: course-service/ympal:20261219
+    build:
+      context: ./course-service
+      dockerfile: Dockerfile
+    container_name: course-celery-worker
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      <<: *database-environment
+      REDIS__URL: redis://redis:6379/0
+      CELERY__BROKER_URL: redis://redis:6379/1
+    command: ["celery", "-A", "src.infrastructure.tasks:celery_app", "worker", "--loglevel=INFO", "--concurrency=2"]
+    volumes:
+      - course_data:/data
+    depends_on:
+      redis:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+      course-service:
+        condition: service_healthy
+    networks:
+      - backend
+
+  celery-beat:
+    image: course-service/ympal:20261219
+    build:
+      context: ./course-service
+      dockerfile: Dockerfile
+    container_name: course-celery-beat
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      <<: *database-environment
+      REDIS__URL: redis://redis:6379/0
+      CELERY__BROKER_URL: redis://redis:6379/1
+    command: ["celery", "-A", "src.infrastructure.tasks:celery_app", "beat", "--loglevel=INFO"]
+    depends_on:
+      redis:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    networks:
+      - backend
+
+volumes:
+  course_data:
+  postgres_data:
+  redis_data:
+
+networks:
+  backend:
+    name: course-backend
