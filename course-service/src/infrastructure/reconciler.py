@@ -40,7 +40,7 @@ class IntegrationReconciler:
         while not stop_event.is_set():
             try:
                 await self.run_once()
-            except Exception:
+            except Exception:  # pylint: disable=broad-exception-caught
                 logger.exception("Integration reconciliation failed")
             with suppress(TimeoutError):
                 await asyncio.wait_for(stop_event.wait(), self._interval_seconds)

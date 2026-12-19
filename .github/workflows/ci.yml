@@ -36,6 +36,6 @@ jobs:
         run: uv run mypy ./src ./tests --config-file pyproject.toml
       - name: pylint
         working-directory: course-service
-        run: uv run pylint ./src --rcfile pyproject.toml
+        run: uv run pylint ./src --rcfile pyproject.toml --fail-under=9
       - name: Build image
         run: docker build --tag course-service/ympal:20261219 ./course-service

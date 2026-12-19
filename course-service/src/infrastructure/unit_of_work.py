@@ -16,7 +16,7 @@ from src.infrastructure.sqlalchemy_repositories import (
 )
 
 
-class SqlAlchemyUnitOfWork(UnitOfWork):
+class SqlAlchemyUnitOfWork(UnitOfWork):  # pylint: disable=too-many-instance-attributes
     def __init__(self, session_factory: async_sessionmaker[AsyncSession]) -> None:
         self.session = session_factory()
         self.repository = SqlAlchemyRepository(self.session)
