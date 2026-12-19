@@ -14,6 +14,28 @@ services:
     networks:
       - backend
 
+  migrate:
+    image: course-service/ympal:20261219
+    build:
+      context: ./course-service
+      dockerfile: Dockerfile
+    container_name: course-migrate
+    env_file:
+      - .env
+    environment:
+      DB__URL: sqlite+aiosqlite:////data/course.db
+    command:
+      - sh
+      - -c
+      - >-
+        if python -c "from pathlib import Path; import sys; sys.exit(not any(Path('migrations/versions').glob('*.py')))";
+        then alembic upgrade head;
+        else echo 'No Alembic revisions found; migrations skipped.';
+        fi
+    volumes:
+      - course_data:/data
+    restart: "no"
+
   course-service:
     image: course-service/ympal:20261219
     build:
@@ -34,6 +56,8 @@ services:
     depends_on:
       redis:
         condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
     healthcheck:
       test:
         - CMD
@@ -88,6 +112,8 @@ services:
     depends_on:
       redis:
         condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
     networks:
       - backend
 
